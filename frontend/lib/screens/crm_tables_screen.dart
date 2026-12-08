@@ -636,6 +636,7 @@ class _CouponsTab extends StatelessWidget {
     final valCtrl = TextEditingController(text: '10');
     final minCtrl = TextEditingController(text: '300');
     String type = 'percent';
+    String? errorMsg;
 
     showDialog(
       context: context,
@@ -659,7 +660,10 @@ class _CouponsTab extends StatelessWidget {
                     ButtonSegment(value: 'flat', label: Text('Flat ₹ Off')),
                   ],
                   selected: {type},
-                  onSelectionChanged: (s) => setDlg(() => type = s.first),
+                  onSelectionChanged: (s) => setDlg(() {
+                    type = s.first;
+                    errorMsg = null;
+                  }),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -684,6 +688,17 @@ class _CouponsTab extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: const TextStyle(
+                      color: Color(0xFFC62828),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -699,8 +714,11 @@ class _CouponsTab extends StatelessWidget {
               onPressed: () {
                 final val = double.tryParse(valCtrl.text) ?? 0;
                 final minO = double.tryParse(minCtrl.text) ?? 0;
-                if (codeCtrl.text.trim().isEmpty || val <= 0) return;
-                store.addCoupon(codeCtrl.text, type, val, minO);
+                final err = store.addCoupon(codeCtrl.text, type, val, minO);
+                if (err != null) {
+                  setDlg(() => errorMsg = err);
+                  return;
+                }
                 Navigator.pop(ctx);
               },
               child: const Text('Save Code'),

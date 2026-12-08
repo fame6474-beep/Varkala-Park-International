@@ -584,12 +584,15 @@ class PdfExportService {
               }),
               pw.Divider(thickness: 0.8, borderStyle: pw.BorderStyle.dashed),
               _receiptTotalRow('Subtotal', order.subtotal),
+              if (order.alcoholSubtotal > 0)
+                _receiptTotalRow(
+                    'Liquor (GST Exempt / Bar)', order.alcoholSubtotal),
               if (order.discount > 0)
                 _receiptTotalRow(
                     'Discount${order.couponCode.isNotEmpty ? ' (${order.couponCode})' : ''}',
                     -order.discount),
-              _receiptTotalRow('CGST (2.5%)', order.cgst),
-              _receiptTotalRow('SGST (2.5%)', order.sgst),
+              _receiptTotalRow('Food & Mixers CGST (2.5%)', order.cgst),
+              _receiptTotalRow('Food & Mixers SGST (2.5%)', order.sgst),
               if (order.serviceCharge > 0)
                 _receiptTotalRow('Service Charge (5%)', order.serviceCharge),
               pw.Divider(thickness: 0.8),
@@ -977,9 +980,10 @@ Thank you for visiting!''';
   </table>
   <div class="dashed"></div>
   <div class="meta"><span>Subtotal</span><span>&#8377;${order.subtotal.toStringAsFixed(2)}</span></div>
+  ${order.alcoholSubtotal > 0 ? '<div class="meta"><span>Liquor (GST Exempt / Bar)</span><span>&#8377;${order.alcoholSubtotal.toStringAsFixed(2)}</span></div>' : ''}
   ${order.discount > 0 ? '<div class="meta"><span>Discount${order.couponCode.isNotEmpty ? ' (${_escapeHtml(order.couponCode)})' : ''}</span><span>-&#8377;${order.discount.toStringAsFixed(2)}</span></div>' : ''}
-  <div class="meta"><span>CGST (2.5%)</span><span>&#8377;${order.cgst.toStringAsFixed(2)}</span></div>
-  <div class="meta"><span>SGST (2.5%)</span><span>&#8377;${order.sgst.toStringAsFixed(2)}</span></div>
+  <div class="meta"><span>Food &amp; Mixers CGST (2.5%)</span><span>&#8377;${order.cgst.toStringAsFixed(2)}</span></div>
+  <div class="meta"><span>Food &amp; Mixers SGST (2.5%)</span><span>&#8377;${order.sgst.toStringAsFixed(2)}</span></div>
   ${order.serviceCharge > 0 ? '<div class="meta"><span>Service Charge (5%)</span><span>&#8377;${order.serviceCharge.toStringAsFixed(2)}</span></div>' : ''}
   <div class="dashed"></div>
   <div class="meta bold" style="font-size:14px;"><span>GRAND TOTAL</span><span>&#8377;${order.total.toStringAsFixed(2)}</span></div>

@@ -150,10 +150,14 @@ class _BillingScreenState extends State<BillingScreen> {
       );
     }
 
-    final totalBilled = filteredOrders.fold(0.0, (sum, o) => sum + o.total);
+    final totalPaidSales = filteredOrders
+        .where((o) => !o.isOpen)
+        .fold(0.0, (sum, o) => sum + o.total);
     final upiCardTotal = filteredOrders
         .where((o) =>
-            o.paymentMethod.contains('UPI') || o.paymentMethod.contains('Card'))
+            !o.isOpen &&
+            (o.paymentMethod.contains('UPI') ||
+                o.paymentMethod.contains('Card')))
         .fold(0.0, (sum, o) => sum + o.total);
     final openTotal = store.openOrders.fold(0.0, (sum, o) => sum + o.total);
 
@@ -245,8 +249,8 @@ class _BillingScreenState extends State<BillingScreen> {
                 const Color(0xFFFEF3C7),
               ),
               _kpiCard(
-                'Total Sales',
-                '₹${totalBilled.toStringAsFixed(0)}',
+                'Paid Sales',
+                '₹${totalPaidSales.toStringAsFixed(0)}',
                 Icons.payments_outlined,
                 const Color(0xFF15803D),
                 const Color(0xFFDCFCE7),

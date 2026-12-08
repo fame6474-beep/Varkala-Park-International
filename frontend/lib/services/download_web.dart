@@ -1,4 +1,4 @@
-// ignore: avoid_web_libraries_in_flutter
+// ignore: avoid_web_libraries_in_flutter, deprecated_member_use
 import 'dart:html' as html;
 import 'dart:typed_data';
 
@@ -19,20 +19,17 @@ void downloadBytes(Uint8List bytes, String filename,
 void printReceiptHtml(String htmlContent) {
   final printableHtml = htmlContent.replaceFirst(
     '</body>',
-    '<script>window.addEventListener("load",function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},150);});</script></body>',
+    '<div class="no-print" style="margin-top:14px;text-align:center;">'
+        '<button onclick="window.print()" style="padding:10px 20px;font-size:14px;font-weight:bold;background:#C62828;color:#fff;border:none;border-radius:6px;cursor:pointer;">Print Now</button>'
+        '</div>'
+        '<style>@media print { .no-print { display: none !important; } }</style>'
+        '</body>',
   );
-  final iframe = html.IFrameElement()
-    ..style.position = 'fixed'
-    ..style.right = '0'
-    ..style.bottom = '0'
-    ..style.width = '0'
-    ..style.height = '0'
-    ..style.border = '0'
-    ..srcdoc = printableHtml;
-
-  html.document.body?.children.add(iframe);
-  Future.delayed(const Duration(seconds: 30), () {
-    iframe.remove();
+  final blob = html.Blob([printableHtml], 'text/html');
+  final url = html.Url.createObjectUrlFromBlob(blob);
+  html.window.open(url, '_blank');
+  Future.delayed(const Duration(seconds: 60), () {
+    html.Url.revokeObjectUrl(url);
   });
 }
 

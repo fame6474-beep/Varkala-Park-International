@@ -9,13 +9,16 @@ class POSScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isWide = MediaQuery.of(context).size.width >= 900;
+    final width = MediaQuery.of(context).size.width;
+    final isWide = width >= 900;
     if (isWide) {
-      return const Row(
+      final cartFlex = width < 1240 ? 3 : 2;
+      return Row(
         children: [
-          Expanded(flex: 5, child: ProductGrid()),
-          VerticalDivider(width: 1.5, thickness: 1.5, color: Color(0xFFCBD5E1)),
-          Expanded(flex: 2, child: CartSection()),
+          const Expanded(flex: 5, child: ProductGrid()),
+          const VerticalDivider(
+              width: 1.5, thickness: 1.5, color: Color(0xFFCBD5E1)),
+          Expanded(flex: cartFlex, child: const CartSection()),
         ],
       );
     }
@@ -229,16 +232,30 @@ class _ProductGridState extends State<ProductGrid> {
       BuildContext context, POSStore store, Product product) {
     final noteCtrl = TextEditingController();
     final isSpirits = product.category == 'Spirits';
+    final basePrice = store.effectivePriceForProduct(product);
     final List<Map<String, dynamic>> opts = isSpirits
         ? [
-            {'label': 'Regular 30ml', 'price': product.price},
-            {'label': 'Large 60ml', 'price': (product.price * 1.9).roundToDouble()},
-            {'label': '90ml Triple', 'price': (product.price * 2.75).roundToDouble()},
+            {'label': 'Regular 30ml', 'price': basePrice},
+            {
+              'label': 'Large 60ml',
+              'price': (basePrice * 1.9).roundToDouble(),
+            },
+            {
+              'label': '90ml Triple',
+              'price': (basePrice * 2.75).roundToDouble(),
+            },
+            {
+              'label': 'Full Bottle 750ml',
+              'price': (basePrice * 22).roundToDouble(),
+            },
           ]
         : [
-            {'label': 'Regular', 'price': product.price},
-            {'label': 'Half Portion', 'price': (product.price * 0.6).roundToDouble()},
-            {'label': 'Extra Add-On (+₹60)', 'price': product.price + 60},
+            {'label': 'Regular', 'price': basePrice},
+            {
+              'label': 'Half Portion',
+              'price': (basePrice * 0.6).roundToDouble(),
+            },
+            {'label': 'Extra Add-On (+₹60)', 'price': basePrice + 60},
           ];
 
     String selectedOpt = opts.first['label'] as String;
@@ -330,7 +347,11 @@ class _ProductGridState extends State<ProductGrid> {
   Widget build(BuildContext context) {
     final store = context.watch<POSStore>();
     final width = MediaQuery.of(context).size.width;
-    final crossAxisCount = width > 1300 ? 4 : (width > 800 ? 3 : 2);
+    final isSmallMobile = width < 560;
+    final hPad = isSmallMobile ? 12.0 : 20.0;
+    final crossAxisCount = width > 1340
+        ? 4
+        : (width > 980 ? 3 : (isSmallMobile ? 1 : 2));
     const barGold = Color(0xFFFFC107);
     const barDarkGold = Color(0xFFB45309);
     const restRed = Color(0xFFC62828);
@@ -341,7 +362,7 @@ class _ProductGridState extends State<ProductGrid> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 10),
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -349,16 +370,24 @@ class _ProductGridState extends State<ProductGrid> {
             runSpacing: 10,
             children: [
               SegmentedButton<String>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: 'bar',
-                    icon: Icon(Icons.local_bar, size: 20),
-                    label: Text('1. BAR & DRINKS'),
+                    icon: const Icon(Icons.local_bar, size: 18),
+                    label: Text(
+                      isSmallMobile ? 'BAR' : '1. BAR & DRINKS',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
                   ButtonSegment(
                     value: 'restaurant',
-                    icon: Icon(Icons.restaurant, size: 20),
-                    label: Text('2. FOOD & KITCHEN'),
+                    icon: const Icon(Icons.restaurant, size: 18),
+                    label: Text(
+                      isSmallMobile ? 'FOOD' : '2. FOOD & KITCHEN',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
                 ],
                 selected: {store.activeSection},
@@ -367,6 +396,10 @@ class _ProductGridState extends State<ProductGrid> {
                   store.setNavIndex(val.first == 'bar' ? 0 : 1);
                 },
                 style: ButtonStyle(
+                  padding: isSmallMobile
+                      ? WidgetStateProperty.all(
+                          const EdgeInsets.symmetric(horizontal: 10))
+                      : null,
                   backgroundColor: WidgetStateProperty.resolveWith((states) {
                     if (states.contains(WidgetState.selected)) {
                       return isBar ? barGold : restRed;
@@ -387,7 +420,7 @@ class _ProductGridState extends State<ProductGrid> {
                   backgroundColor:
                       _showTableFloor ? barGold : const Color(0xFFFEF3C7),
                   side: const BorderSide(color: barDarkGold, width: 1.5),
-                  minimumSize: const Size(0, 46),
+                  minimumSize: const Size(0, 44),
                 ),
                 onPressed: () =>
                     setState(() => _showTableFloor = !_showTableFloor),
@@ -399,13 +432,44 @@ class _ProductGridState extends State<ProductGrid> {
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
+              if (isBar && !_showTableFloor)
+                FilterChip(
+                  avatar: Icon(
+                    Icons.local_offer,
+                    size: 18,
+                    color: store.happyHourActive
+                        ? const Color(0xFF111827)
+                        : barDarkGold,
+                  ),
+                  label: Text(
+                    store.happyHourActive
+                        ? 'Happy Hour ON (-20%)'
+                        : 'Happy Hour (-20%)',
+                  ),
+                  selected: store.happyHourActive,
+                  showCheckmark: false,
+                  selectedColor: barGold,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(
+                    color: store.happyHourActive
+                        ? barDarkGold
+                        : const Color(0xFF94A3B8),
+                    width: 1.5,
+                  ),
+                  labelStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF111827),
+                  ),
+                  onSelected: (v) => store.toggleHappyHour(v),
+                ),
               if (canEditMenu && !_showTableFloor)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: restRed,
                     backgroundColor: Colors.white,
                     side: const BorderSide(color: restRed, width: 1.5),
-                    minimumSize: const Size(0, 46),
+                    minimumSize: const Size(0, 44),
                   ),
                   onPressed: () => _openAddEditDishDialog(context, store),
                   icon: const Icon(Icons.add, size: 20),
@@ -433,7 +497,7 @@ class _ProductGridState extends State<ProductGrid> {
                 ),
               if (!_showTableFloor)
                 SizedBox(
-                  width: 240,
+                  width: isSmallMobile ? double.infinity : 220,
                   child: TextField(
                     onChanged: (val) =>
                         context.read<POSStore>().setSearchQuery(val),
@@ -498,7 +562,7 @@ class _ProductGridState extends State<ProductGrid> {
           Expanded(
             child: Builder(
               builder: (context) {
-                final tables = store.currentTables.where((t) {
+                final tables = store.allTables.where((t) {
                   final open = store.openOrderForTable(t);
                   if (_tableFilter == 'Occupied') return open != null;
                   if (_tableFilter == 'Available') return open == null;
@@ -506,16 +570,17 @@ class _ProductGridState extends State<ProductGrid> {
                 }).toList();
 
                 return GridView.builder(
-                  padding: const EdgeInsets.all(20),
+                  padding: EdgeInsets.all(hPad),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: crossAxisCount,
-                    childAspectRatio: 1.35,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
+                    crossAxisCount: isSmallMobile ? 2 : crossAxisCount,
+                    childAspectRatio: isSmallMobile ? 1.05 : 1.35,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
                   ),
                   itemCount: tables.length,
                   itemBuilder: (context, idx) {
                     final table = tables[idx];
+                    final isBarTable = store.barTables.contains(table);
                     final openOrder = store.openOrderForTable(table);
                     final isSelected = store.activeTable == table;
                     final isOccupied = openOrder != null;
@@ -532,7 +597,7 @@ class _ProductGridState extends State<ProductGrid> {
                       },
                       borderRadius: BorderRadius.circular(14),
                       child: Container(
-                        padding: const EdgeInsets.all(16),
+                        padding: EdgeInsets.all(isSmallMobile ? 10 : 16),
                         decoration: BoxDecoration(
                           color: isOccupied
                               ? const Color(0xFFFEF2F2)
@@ -554,17 +619,21 @@ class _ProductGridState extends State<ProductGrid> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  table,
-                                  style: const TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF111827),
+                                Expanded(
+                                  child: Text(
+                                    table,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: isSmallMobile ? 16 : 19,
+                                      fontWeight: FontWeight.w800,
+                                      color: const Color(0xFF111827),
+                                    ),
                                   ),
                                 ),
+                                const SizedBox(width: 4),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 9, vertical: 4),
+                                      horizontal: 7, vertical: 3),
                                   decoration: BoxDecoration(
                                     color: isOccupied
                                         ? const Color(0xFFFEE2E2)
@@ -579,7 +648,7 @@ class _ProductGridState extends State<ProductGrid> {
                                   child: Text(
                                     isOccupied ? 'IN USE' : 'FREE',
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w800,
                                       color: isOccupied
                                           ? restRed
@@ -588,6 +657,16 @@ class _ProductGridState extends State<ProductGrid> {
                                   ),
                                 ),
                               ],
+                            ),
+                            Text(
+                              isBarTable ? 'BAR / LOUNGE' : 'DINING / ROOM',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: isBarTable
+                                    ? barDarkGold
+                                    : const Color(0xFF64748B),
+                              ),
                             ),
                             if (isOccupied) ...[
                               Text(
@@ -679,107 +758,76 @@ class _ProductGridState extends State<ProductGrid> {
                       ),
                     ),
                   )
-                : GridView.builder(
-                    padding: const EdgeInsets.all(20),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: crossAxisCount,
-                      childAspectRatio: 0.72,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                    ),
-                    itemCount: store.products.length,
-                    itemBuilder: (context, index) {
-                      final product = store.products[index];
-                      final isRest = product.section == 'restaurant';
+                : isSmallMobile
+                    ? ListView.separated(
+                        padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 84),
+                        itemCount: store.products.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final product = store.products[index];
+                          final isRest = product.section == 'restaurant';
+                          final effPrice =
+                              store.effectivePriceForProduct(product);
+                          final hasHappyHour = effPrice < product.price;
 
-                      return InkWell(
-                        onTap: () => context.read<POSStore>().addToCart(product),
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: product.isLowStock
-                                  ? const Color(0xFFC2410C)
-                                  : const Color(0xFFCBD5E1),
-                              width: product.isLowStock ? 2.0 : 1.5,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(14),
-                                  ),
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      Container(
-                                        color: isRest
-                                            ? const Color(0xFFF3F4F6)
-                                            : Colors.white,
-                                        padding: isRest
-                                            ? EdgeInsets.zero
-                                            : const EdgeInsets.all(8),
-                                        child: Image.asset(
-                                          'assets/images/${product.id}.jpg',
-                                          fit: isRest
-                                              ? BoxFit.cover
-                                              : BoxFit.contain,
-                                          errorBuilder: (_, _, _) => Container(
-                                            color: const Color(0xFFF1F5F9),
-                                            child: Icon(
-                                              product.type == 'bar'
-                                                  ? Icons.local_bar
-                                                  : Icons.restaurant,
-                                              size: 42,
-                                              color: const Color(0xFF64748B),
-                                            ),
-                                          ),
+                          return InkWell(
+                            onTap: () =>
+                                context.read<POSStore>().addToCart(product),
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: product.isLowStock
+                                      ? const Color(0xFFC2410C)
+                                      : const Color(0xFFCBD5E1),
+                                  width: product.isLowStock ? 2.0 : 1.5,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      width: 72,
+                                      height: 72,
+                                      color: isRest
+                                          ? const Color(0xFFF3F4F6)
+                                          : Colors.white,
+                                      child: Image.asset(
+                                        'assets/images/${product.id}.jpg',
+                                        fit: isRest
+                                            ? BoxFit.cover
+                                            : BoxFit.contain,
+                                        errorBuilder: (_, _, _) => Icon(
+                                          product.type == 'bar'
+                                              ? Icons.local_bar
+                                              : Icons.restaurant,
+                                          size: 32,
+                                          color: const Color(0xFF64748B),
                                         ),
                                       ),
-                                      Positioned(
-                                        top: 8,
-                                        right: 8,
-                                        child: Row(
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
                                           children: [
-                                            if (canEditMenu)
-                                              InkWell(
-                                                onTap: () =>
-                                                    _openAddEditDishDialog(
-                                                        context, store,
-                                                        existing: product),
-                                                child: Container(
-                                                  padding:
-                                                      const EdgeInsets.all(6),
-                                                  margin: const EdgeInsets.only(
-                                                      right: 6),
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.white,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            8),
-                                                    border: Border.all(
-                                                        color: const Color(
-                                                            0xFF94A3B8)),
-                                                  ),
-                                                  child: const Icon(Icons.edit,
-                                                      size: 16,
-                                                      color: Color(0xFF111827)),
-                                                ),
-                                              ),
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4),
+                                                      horizontal: 6,
+                                                      vertical: 2),
                                               decoration: BoxDecoration(
                                                 color: Colors.white,
                                                 borderRadius:
-                                                    BorderRadius.circular(6),
+                                                    BorderRadius.circular(4),
                                                 border: Border.all(
                                                   color: isRest
                                                       ? (product.isVeg
@@ -789,145 +837,425 @@ class _ProductGridState extends State<ProductGrid> {
                                                       : barDarkGold,
                                                 ),
                                               ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  if (isRest) ...[
-                                                    Icon(
-                                                      Icons.circle,
-                                                      size: 9,
-                                                      color: product.isVeg
+                                              child: Text(
+                                                isRest
+                                                    ? (product.isVeg
+                                                        ? 'VEG'
+                                                        : 'NON-VEG')
+                                                    : (product.unit == 'ml'
+                                                        ? '${product.deductionPerUnit}ml'
+                                                        : 'BAR'),
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: isRest
+                                                      ? (product.isVeg
                                                           ? const Color(
                                                               0xFF15803D)
-                                                          : restRed,
+                                                          : restRed)
+                                                      : const Color(0xFF92400E),
+                                                ),
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            if (hasHappyHour)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    right: 6),
+                                                child: Text(
+                                                  '₹${product.price.toStringAsFixed(0)}',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    decoration: TextDecoration
+                                                        .lineThrough,
+                                                    color: Color(0xFF64748B),
+                                                  ),
+                                                ),
+                                              ),
+                                            Text(
+                                              '₹${effPrice.toStringAsFixed(0)}',
+                                              style: TextStyle(
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w800,
+                                                color: product.section == 'bar'
+                                                    ? barDarkGold
+                                                    : restRed,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          product.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF111827),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                'Stock: ${product.stockLeft} ${product.unit}',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: product.isLowStock
+                                                      ? const Color(0xFFC2410C)
+                                                      : const Color(0xFF374151),
+                                                ),
+                                              ),
+                                            ),
+                                            if (canEditMenu)
+                                              IconButton(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                onPressed: () =>
+                                                    _openAddEditDishDialog(
+                                                        context, store,
+                                                        existing: product),
+                                                icon: const Icon(Icons.edit,
+                                                    size: 18),
+                                              ),
+                                            InkWell(
+                                              onTap: () =>
+                                                  _openOptionsNoteDialog(
+                                                      context, store, product),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 5),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      const Color(0xFFF1F5F9),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  border: Border.all(
+                                                      color: const Color(
+                                                          0xFF94A3B8)),
+                                                ),
+                                                child: const Text(
+                                                  '+ Size / Note',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Color(0xFF111827),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : GridView.builder(
+                        padding: EdgeInsets.all(hPad),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: crossAxisCount,
+                          childAspectRatio: 0.72,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 14,
+                        ),
+                        itemCount: store.products.length,
+                        itemBuilder: (context, index) {
+                          final product = store.products[index];
+                          final isRest = product.section == 'restaurant';
+                          final effPrice =
+                              store.effectivePriceForProduct(product);
+                          final hasHappyHour = effPrice < product.price;
+
+                          return InkWell(
+                            onTap: () =>
+                                context.read<POSStore>().addToCart(product),
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: product.isLowStock
+                                      ? const Color(0xFFC2410C)
+                                      : const Color(0xFFCBD5E1),
+                                  width: product.isLowStock ? 2.0 : 1.5,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(14),
+                                      ),
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          Container(
+                                            color: isRest
+                                                ? const Color(0xFFF3F4F6)
+                                                : Colors.white,
+                                            padding: isRest
+                                                ? EdgeInsets.zero
+                                                : const EdgeInsets.all(8),
+                                            child: Image.asset(
+                                              'assets/images/${product.id}.jpg',
+                                              fit: isRest
+                                                  ? BoxFit.cover
+                                                  : BoxFit.contain,
+                                              errorBuilder: (_, _, _) =>
+                                                  Container(
+                                                color: const Color(0xFFF1F5F9),
+                                                child: Icon(
+                                                  product.type == 'bar'
+                                                      ? Icons.local_bar
+                                                      : Icons.restaurant,
+                                                  size: 42,
+                                                  color:
+                                                      const Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            top: 8,
+                                            right: 8,
+                                            child: Row(
+                                              children: [
+                                                if (canEditMenu)
+                                                  InkWell(
+                                                    onTap: () =>
+                                                        _openAddEditDishDialog(
+                                                            context, store,
+                                                            existing: product),
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                              6),
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                              right: 6),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(8),
+                                                        border: Border.all(
+                                                            color: const Color(
+                                                                0xFF94A3B8)),
+                                                      ),
+                                                      child: const Icon(
+                                                          Icons.edit,
+                                                          size: 16,
+                                                          color: Color(
+                                                              0xFF111827)),
                                                     ),
-                                                    const SizedBox(width: 4),
-                                                  ],
-                                                  Text(
-                                                    isRest
-                                                        ? (product.isVeg
-                                                            ? 'VEG'
-                                                            : 'NON-VEG')
-                                                        : (product.unit == 'ml'
-                                                            ? '${product.deductionPerUnit}ml'
-                                                            : 'BAR'),
-                                                    style: TextStyle(
+                                                  ),
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                    border: Border.all(
                                                       color: isRest
                                                           ? (product.isVeg
                                                               ? const Color(
                                                                   0xFF15803D)
                                                               : restRed)
-                                                          : const Color(
-                                                              0xFF92400E),
-                                                      fontSize: 11,
+                                                          : barDarkGold,
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      if (isRest) ...[
+                                                        Icon(
+                                                          Icons.circle,
+                                                          size: 9,
+                                                          color: product.isVeg
+                                                              ? const Color(
+                                                                  0xFF15803D)
+                                                              : restRed,
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 4),
+                                                      ],
+                                                      Text(
+                                                        isRest
+                                                            ? (product.isVeg
+                                                                ? 'VEG'
+                                                                : 'NON-VEG')
+                                                            : (product.unit ==
+                                                                    'ml'
+                                                                ? '${product.deductionPerUnit}ml'
+                                                                : 'BAR'),
+                                                        style: TextStyle(
+                                                          color: isRest
+                                                              ? (product.isVeg
+                                                                  ? const Color(
+                                                                      0xFF15803D)
+                                                                  : restRed)
+                                                              : const Color(
+                                                                  0xFF92400E),
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        12, 10, 12, 10),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          product.name,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF111827),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Flexible(
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (hasHappyHour)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              right: 4),
+                                                      child: Text(
+                                                        '₹${product.price.toStringAsFixed(0)}',
+                                                        style: const TextStyle(
+                                                          fontSize: 13,
+                                                          decoration:
+                                                              TextDecoration
+                                                                  .lineThrough,
+                                                          color:
+                                                              Color(0xFF64748B),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  Text(
+                                                    '₹${effPrice.toStringAsFixed(0)}',
+                                                    style: TextStyle(
+                                                      fontSize: 19,
                                                       fontWeight:
                                                           FontWeight.w800,
+                                                      color: product.section ==
+                                                              'bar'
+                                                          ? barDarkGold
+                                                          : restRed,
                                                     ),
                                                   ),
                                                 ],
                                               ),
                                             ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      product.name,
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF111827),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          '₹${product.price.toStringAsFixed(0)}',
-                                          style: TextStyle(
-                                            fontSize: 19,
-                                            fontWeight: FontWeight.w800,
-                                            color: product.section == 'bar'
-                                                ? barDarkGold
-                                                : restRed,
-                                          ),
-                                        ),
-                                        InkWell(
-                                          onTap: () => _openOptionsNoteDialog(
-                                              context, store, product),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 9, vertical: 5),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFF1F5F9),
+                                            InkWell(
+                                              onTap: () =>
+                                                  _openOptionsNoteDialog(
+                                                      context, store, product),
                                               borderRadius:
                                                   BorderRadius.circular(8),
-                                              border: Border.all(
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 9,
+                                                        vertical: 5),
+                                                decoration: BoxDecoration(
                                                   color:
-                                                      const Color(0xFF94A3B8)),
-                                            ),
-                                            child: const Text(
-                                              '+ Size / Note',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFF111827),
+                                                      const Color(0xFFF1F5F9),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  border: Border.all(
+                                                      color: const Color(
+                                                          0xFF94A3B8)),
+                                                ),
+                                                child: const Text(
+                                                  '+ Size / Note',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Color(0xFF111827),
+                                                  ),
+                                                ),
                                               ),
                                             ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                          child: LinearProgressIndicator(
+                                            value: product.stockRatio,
+                                            minHeight: 6,
+                                            backgroundColor:
+                                                const Color(0xFFE2E8F0),
+                                            color: product.isLowStock
+                                                ? const Color(0xFFC2410C)
+                                                : (product.section == 'bar'
+                                                    ? barDarkGold
+                                                    : restRed),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'Stock: ${product.stockLeft} / ${product.maxStock} ${product.unit}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: product.isLowStock
+                                                ? const Color(0xFFC2410C)
+                                                : const Color(0xFF374151),
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 8),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: LinearProgressIndicator(
-                                        value: product.stockRatio,
-                                        minHeight: 6,
-                                        backgroundColor:
-                                            const Color(0xFFE2E8F0),
-                                        color: product.isLowStock
-                                            ? const Color(0xFFC2410C)
-                                            : (product.section == 'bar'
-                                                ? barDarkGold
-                                                : restRed),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Stock: ${product.stockLeft} / ${product.maxStock} ${product.unit}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: product.isLowStock
-                                            ? const Color(0xFFC2410C)
-                                            : const Color(0xFF374151),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                            ),
+                          );
+                        },
+                      ),
           ),
         ],
       ],
@@ -1094,11 +1422,11 @@ class _CartSectionState extends State<CartSection> {
     if (openOrder == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('No unpaid bill on this table to move.')),
+            content: Text('No unpaid bill on this table to move or merge.')),
       );
       return;
     }
-    final others = store.currentTables
+    final others = store.allTables
         .where((t) => t != store.activeTable)
         .toList();
     String target = others.first;
@@ -1106,50 +1434,62 @@ class _CartSectionState extends State<CartSection> {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          title: Text('Move Table ${store.activeTable}'),
-          content: DropdownButtonFormField<String>(
-            initialValue: target,
-            decoration: const InputDecoration(
-              labelText: 'New Table',
-              border: OutlineInputBorder(),
-            ),
-            items: others
-                .map((t) => DropdownMenuItem(
-                      value: t,
-                      child: Text(
-                        store.openOrderForTable(t) != null
-                            ? '$t (Combine with existing bill)'
-                            : '$t (Empty)',
-                      ),
-                    ))
-                .toList(),
-            onChanged: (v) {
-              if (v != null) setDlgState(() => target = v);
-            },
-          ),
-          actions: [
-            OutlinedButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFC62828),
-                foregroundColor: Colors.white,
+        builder: (ctx, setDlgState) {
+          final isMerge = store.openOrderForTable(target) != null;
+          return AlertDialog(
+            title: Text('Move / Merge ${store.activeTable}'),
+            content: SizedBox(
+              width: 360,
+              child: DropdownButtonFormField<String>(
+                initialValue: target,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Destination Table (Bar or Dining)',
+                  border: OutlineInputBorder(),
+                ),
+                items: others
+                    .map((t) => DropdownMenuItem(
+                          value: t,
+                          child: Text(
+                            store.openOrderForTable(t) != null
+                                ? '$t (Merge with existing bill)'
+                                : '$t (Empty)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDlgState(() => target = v);
+                },
               ),
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await store.transferTable(store.activeTable, target);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Moved order to $target')),
-                  );
-                }
-              },
-              child: const Text('Move Table'),
             ),
-          ],
-        ),
+            actions: [
+              OutlinedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel')),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFC62828),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  await store.transferTable(store.activeTable, target);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(isMerge
+                            ? 'Merged bill into $target'
+                            : 'Moved order to $target'),
+                      ),
+                    );
+                  }
+                },
+                child: Text(isMerge ? 'Merge Tables' : 'Move Table'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1157,82 +1497,236 @@ class _CartSectionState extends State<CartSection> {
   void _openSplitBillDialog(BuildContext context, POSStore store) {
     String splitMode = 'Equal';
     int guests = 2;
+    final Set<String> selectedItemKeys = {};
+    final cashCtrl = TextEditingController();
+    final upiCtrl = TextEditingController();
+    final cardCtrl = TextEditingController();
+
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final total = store.cartGrandTotal;
           final perGuest = total / guests;
+          final itemsSubtotal = store.cartSubtotal > 0 ? store.cartSubtotal : 1.0;
+          final selectedRaw = store.cart
+              .where((i) => selectedItemKeys.contains(i.cartKey))
+              .fold<double>(
+                  0, (s, i) => s + (i.priceOverride * i.quantity));
+          final selectedProportion = (selectedRaw / itemsSubtotal).clamp(0.0, 1.0);
+          final selectedBillShare =
+              ((total * selectedProportion) * 100).roundToDouble() / 100;
+          final remainingItemShare =
+              ((total - selectedBillShare) * 100).roundToDouble() / 100;
+
+          final cashAmt = double.tryParse(cashCtrl.text.trim()) ?? 0;
+          final upiAmt = double.tryParse(upiCtrl.text.trim()) ?? 0;
+          final cardAmt = double.tryParse(cardCtrl.text.trim()) ?? 0;
+          final customEntered = cashAmt + upiAmt + cardAmt;
+          final customRem =
+              ((total - customEntered) * 100).roundToDouble() / 100;
 
           return AlertDialog(
             title: const Text('Split Bill Between Guests'),
             content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'Equal', label: Text('Equal Split')),
-                      ButtonSegment(value: 'By Item', label: Text('By Item')),
-                      ButtonSegment(value: 'Custom', label: Text('Custom')),
-                    ],
-                    selected: {splitMode},
-                    onSelectionChanged: (v) =>
-                        setState(() => splitMode = v.first),
-                  ),
-                  const SizedBox(height: 16),
-                  if (splitMode == 'Equal') ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Number of Guests:',
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w600),
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                          value: 'Equal',
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Equal Split', maxLines: 1),
+                          ),
                         ),
-                        Row(
-                          children: [
-                            IconButton(
-                              onPressed: guests > 2
-                                  ? () => setState(() => guests--)
-                                  : null,
-                              icon: const Icon(Icons.remove_circle_outline,
-                                  size: 28),
-                            ),
-                            Text('$guests',
-                                style: const TextStyle(
-                                    fontSize: 22, fontWeight: FontWeight.bold)),
-                            IconButton(
-                              onPressed: () => setState(() => guests++),
-                              icon: const Icon(Icons.add_circle_outline,
-                                  size: 28),
-                            ),
-                          ],
+                        ButtonSegment(
+                          value: 'By Item',
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('By Item', maxLines: 1),
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: 'Custom',
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Custom', maxLines: 1),
+                          ),
                         ),
                       ],
+                      selected: {splitMode},
+                      onSelectionChanged: (v) =>
+                          setState(() => splitMode = v.first),
                     ),
-                    const Divider(),
-                    Text(
-                      '₹${perGuest.toStringAsFixed(2)} per guest',
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFFC62828),
+                    const SizedBox(height: 16),
+                    if (splitMode == 'Equal') ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Number of Guests:',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w600),
+                          ),
+                          Row(
+                            children: [
+                              IconButton(
+                                onPressed: guests > 2
+                                    ? () => setState(() => guests--)
+                                    : null,
+                                icon: const Icon(Icons.remove_circle_outline,
+                                    size: 28),
+                              ),
+                              Text('$guests',
+                                  style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold)),
+                              IconButton(
+                                onPressed: () => setState(() => guests++),
+                                icon: const Icon(Icons.add_circle_outline,
+                                    size: 28),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ),
-                  ] else if (splitMode == 'By Item') ...[
-                    const Text(
-                      'Items will be billed separately per guest seat.',
-                      style: TextStyle(color: Color(0xFF374151), fontSize: 15),
-                    ),
-                  ] else ...[
-                    const Text(
-                      'Custom cash/UPI/card split recorded on payment.',
-                      style: TextStyle(color: Color(0xFF374151), fontSize: 15),
-                    ),
+                      const Divider(),
+                      Text(
+                        '₹${perGuest.toStringAsFixed(2)} per guest',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFC62828),
+                        ),
+                      ),
+                    ] else if (splitMode == 'By Item') ...[
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Tap items to assign to Seat / Group 1:',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF111827)),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 200),
+                        child: ListView(
+                          shrinkWrap: true,
+                          children: store.cart.map((item) {
+                            final checked =
+                                selectedItemKeys.contains(item.cartKey);
+                            return CheckboxListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              value: checked,
+                              title: Text(
+                                '${item.quantity}x ${item.displayName}',
+                                style: const TextStyle(
+                                    fontSize: 14, fontWeight: FontWeight.w600),
+                              ),
+                              secondary: Text(
+                                '₹${(item.priceOverride * item.quantity).toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800),
+                              ),
+                              onChanged: (v) {
+                                setState(() {
+                                  if (v == true) {
+                                    selectedItemKeys.add(item.cartKey);
+                                  } else {
+                                    selectedItemKeys.remove(item.cartKey);
+                                  }
+                                });
+                              },
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const Divider(),
+                      Text(
+                        'Selected: ₹${selectedBillShare.toStringAsFixed(2)} | Remaining: ₹${remainingItemShare.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFC62828),
+                        ),
+                      ),
+                    ] else ...[
+                      Text(
+                        'Total Due: ₹${total.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: cashCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Cash ₹',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: upiCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'UPI ₹',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: cardCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Card ₹',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Entered: ₹${customEntered.toStringAsFixed(2)} | Remaining: ₹${customRem.toStringAsFixed(2)}',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: customRem.abs() <= 0.05
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFFC62828),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             actions: [
@@ -1247,17 +1741,21 @@ class _CartSectionState extends State<CartSection> {
                 ),
                 onPressed: () async {
                   String summary = 'Full Bill';
+                  String payLabel = 'Split ($_paymentMethod)';
                   if (splitMode == 'Equal') {
                     summary =
-                        'Equal Split ($guests x ₹${perGuest.toStringAsFixed(0)})';
+                        'Equal Split ($guests x ₹${perGuest.toStringAsFixed(2)})';
                   } else if (splitMode == 'By Item') {
-                    summary = 'Itemized Split';
+                    summary =
+                        'By Item (${selectedItemKeys.length} items: ₹${selectedBillShare.toStringAsFixed(2)} | Rem: ₹${remainingItemShare.toStringAsFixed(2)})';
                   } else {
-                    summary = 'Custom Split';
+                    summary =
+                        'Custom Split (Cash ₹${cashAmt.toStringAsFixed(0)}, UPI ₹${upiAmt.toStringAsFixed(0)}, Card ₹${cardAmt.toStringAsFixed(0)})';
+                    payLabel = 'Split (Custom)';
                   }
                   Navigator.pop(ctx);
                   final order = await store.processCheckout(
-                    paymentMethod: 'Split ($_paymentMethod)',
+                    paymentMethod: payLabel,
                     splitSummary: summary,
                   );
                   if (context.mounted && order != null) {
@@ -1287,7 +1785,7 @@ class _CartSectionState extends State<CartSection> {
     const barDarkGold = Color(0xFFB45309);
     const restRed = Color(0xFFC62828);
     final accentColor = isBar ? barDarkGold : restRed;
-    final tables = store.currentTables;
+    final tables = store.allTables;
     final openOrder = store.openOrderForTable(store.activeTable);
 
     return Container(
@@ -1296,50 +1794,59 @@ class _CartSectionState extends State<CartSection> {
         children: [
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isBar ? 'Current Drink Bill' : 'Current Food Bill',
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF111827),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Current Order (${isBar ? 'Bar' : 'Kitchen'})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF111827),
+                        ),
                       ),
-                    ),
-                    Text(
-                      isBar ? 'Select table or counter' : 'Select table or room',
-                      style: const TextStyle(
-                        color: Color(0xFF374151),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                      const Text(
+                        'Bar & Dining unified tab',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(0xFF475569),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 6),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     if (openOrder != null)
                       IconButton(
-                        tooltip: 'Move Table',
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Move / Merge Table',
                         icon: const Icon(Icons.swap_horiz,
-                            color: barDarkGold, size: 24),
+                            color: barDarkGold, size: 22),
                         onPressed: () =>
                             _openTransferTableDialog(context, store),
                       ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 2),
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFEF3C7),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: barDarkGold, width: 1.5),
                       ),
                       child: DropdownButton<String>(
+                        isDense: true,
                         value: tables.contains(store.activeTable)
                             ? store.activeTable
                             : tables.first,
@@ -1350,7 +1857,7 @@ class _CartSectionState extends State<CartSection> {
                                   value: t,
                                   child: Text(t,
                                       style: TextStyle(
-                                          fontSize: 16,
+                                          fontSize: 14,
                                           color: accentColor,
                                           fontWeight: FontWeight.w800)),
                                 ))
@@ -1377,61 +1884,63 @@ class _CartSectionState extends State<CartSection> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: barDarkGold, width: 1.5),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.table_restaurant,
-                      size: 22, color: barDarkGold),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Open Bill ${openOrder.id}',
-                          style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF92400E)),
-                        ),
-                        Text(
-                          '₹${openOrder.total.toStringAsFixed(0)} already sent',
+                  Row(
+                    children: [
+                      const Icon(Icons.table_restaurant,
+                          size: 20, color: barDarkGold),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Open Bill ${openOrder.id} • ₹${openOrder.total.toStringAsFixed(2)} sent',
                           style: const TextStyle(
                             fontSize: 13,
-                            color: Color(0xFF111827),
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF92400E),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  TextButton(
-                    onPressed: () =>
-                        ReceiptPreviewDialog.show(context, openOrder),
-                    child: const Text('View',
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(width: 4),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF15803D),
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 38),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                    ),
-                    onPressed: () async {
-                      final settled = await store.settleOpenOrder(
-                        openOrder.id,
-                        paymentMethod: _paymentMethod,
-                      );
-                      if (context.mounted && settled != null) {
-                        ReceiptPreviewDialog.show(context, settled);
-                      }
-                    },
-                    child: const Text('Pay Now',
-                        style: TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () =>
+                            ReceiptPreviewDialog.show(context, openOrder),
+                        child: const Text('View Bill',
+                            style: TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.bold)),
+                      ),
+                      const SizedBox(width: 6),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF15803D),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                        ),
+                        onPressed: () async {
+                          final settled = await store.settleOpenOrder(
+                            openOrder.id,
+                            paymentMethod: _paymentMethod,
+                          );
+                          if (context.mounted && settled != null) {
+                            ReceiptPreviewDialog.show(context, settled);
+                          }
+                        },
+                        child: const Text('Pay Now',
+                            style: TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1501,6 +2010,7 @@ class _CartSectionState extends State<CartSection> {
                                       ),
                                     ),
                                   ),
+                                  const SizedBox(width: 10),
                                   Text(
                                     '₹${(item.priceOverride * item.quantity).toStringAsFixed(0)}',
                                     style: const TextStyle(
@@ -1692,13 +2202,31 @@ class _CartSectionState extends State<CartSection> {
                     ],
                   ),
                 ],
+                if (store.cartAlcoholSubtotal > 0) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Bar Liquor (GST Exempt)',
+                          style:
+                              TextStyle(color: Color(0xFF374151), fontSize: 13)),
+                      Text(
+                          '₹${store.cartAlcoholSubtotal.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('GST Tax (5%)',
-                        style:
-                            TextStyle(color: Color(0xFF374151), fontSize: 14)),
+                    Text(
+                        store.cartAlcoholSubtotal > 0
+                            ? 'Food & Mixers GST (5%)'
+                            : 'GST Tax (5%)',
+                        style: const TextStyle(
+                            color: Color(0xFF374151), fontSize: 14)),
                     Text(
                         '₹${(store.cartCGST + store.cartSGST).toStringAsFixed(2)}',
                         style: const TextStyle(
@@ -1746,15 +2274,41 @@ class _CartSectionState extends State<CartSection> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'UPI', label: Text('UPI')),
-                    ButtonSegment(value: 'Cash', label: Text('Cash')),
-                    ButtonSegment(value: 'Card', label: Text('Card')),
-                  ],
-                  selected: {_paymentMethod},
-                  onSelectionChanged: (v) =>
-                      setState(() => _paymentMethod = v.first),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 'UPI',
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('UPI', maxLines: 1, softWrap: false),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 'Cash',
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Cash', maxLines: 1, softWrap: false),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 'Card',
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Card', maxLines: 1, softWrap: false),
+                        ),
+                      ),
+                    ],
+                    selected: {_paymentMethod},
+                    onSelectionChanged: (v) =>
+                        setState(() => _paymentMethod = v.first),
+                    style: ButtonStyle(
+                      padding: WidgetStateProperty.all(
+                        const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 // Row 1: Save to Table (Pay Later) + Split

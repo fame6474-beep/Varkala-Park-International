@@ -20,7 +20,9 @@ class _KOTScreenState extends State<KOTScreen> {
     final store = context.watch<POSStore>();
 
     bool matches(KOTTicket k) {
-      if (_viewFilter == 'active') return k.status != KOTStatus.served;
+      if (_viewFilter == 'active') {
+        return k.status != KOTStatus.served && k.status != KOTStatus.cancelled;
+      }
       if (_viewFilter == 'completed') return k.status == KOTStatus.served;
       return true;
     }
@@ -78,29 +80,55 @@ class _KOTScreenState extends State<KOTScreen> {
           ),
           const SizedBox(height: 20),
           Expanded(
-            child: Row(
-              children: [
-                Expanded(
-                  child: _KOTLane(
-                    title: 'BAR COUNTER ORDERS',
-                    icon: Icons.local_bar,
-                    accentColor: const Color(0xFFB45309),
-                    headerBg: const Color(0xFFFEF3C7),
-                    tickets: barKots,
+            child: MediaQuery.of(context).size.width >= 760
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: _KOTLane(
+                          title: 'BAR COUNTER ORDERS',
+                          icon: Icons.local_bar,
+                          accentColor: const Color(0xFFB45309),
+                          headerBg: const Color(0xFFFEF3C7),
+                          tickets: barKots,
+                        ),
+                      ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: _KOTLane(
+                          title: 'KITCHEN FOOD ORDERS',
+                          icon: Icons.restaurant,
+                          accentColor: const Color(0xFFC62828),
+                          headerBg: const Color(0xFFFEE2E2),
+                          tickets: kitchenKots,
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView(
+                    children: [
+                      SizedBox(
+                        height: 420,
+                        child: _KOTLane(
+                          title: 'BAR COUNTER ORDERS',
+                          icon: Icons.local_bar,
+                          accentColor: const Color(0xFFB45309),
+                          headerBg: const Color(0xFFFEF3C7),
+                          tickets: barKots,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 420,
+                        child: _KOTLane(
+                          title: 'KITCHEN FOOD ORDERS',
+                          icon: Icons.restaurant,
+                          accentColor: const Color(0xFFC62828),
+                          headerBg: const Color(0xFFFEE2E2),
+                          tickets: kitchenKots,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: _KOTLane(
-                    title: 'KITCHEN FOOD ORDERS',
-                    icon: Icons.restaurant,
-                    accentColor: const Color(0xFFC62828),
-                    headerBg: const Color(0xFFFEE2E2),
-                    tickets: kitchenKots,
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -133,6 +161,8 @@ class _KOTLane extends StatelessWidget {
         return const Color(0xFF15803D);
       case KOTStatus.served:
         return const Color(0xFF4B5563);
+      case KOTStatus.cancelled:
+        return const Color(0xFFC62828);
     }
   }
 
@@ -146,7 +176,40 @@ class _KOTLane extends StatelessWidget {
         return const Color(0xFFDCFCE7);
       case KOTStatus.served:
         return const Color(0xFFF3F4F6);
+      case KOTStatus.cancelled:
+        return const Color(0xFFFEE2E2);
     }
+  }
+
+  void _confirmCancelKOT(
+      BuildContext context, POSStore store, KOTTicket kot) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Cancel Order ${kot.id}?'),
+        content: Text(
+          'This marks ${kot.id} as a CANCELLED slip, restores stock, and removes these items from any unpaid bill on ${kot.tableNumber}.',
+          style: const TextStyle(fontSize: 15),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Keep Order'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFC62828),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              store.cancelKOTOrder(kot.id);
+            },
+            child: const Text('Yes, Cancel & Restore Stock'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -254,12 +317,17 @@ class _KOTLane extends StatelessWidget {
                                         profile: store.storeProfile,
                                       ),
                                     ),
-                                    IconButton(
-                                      tooltip: 'Delete Order',
-                                      icon: const Icon(Icons.delete_outline,
-                                          size: 22, color: Color(0xFFC62828)),
-                                      onPressed: () => store.deleteKOT(kot.id),
-                                    ),
+                                    if (store.currentUser?.role.canCancelOrders ??
+                                            false)
+                                      if (kot.status != KOTStatus.cancelled)
+                                        IconButton(
+                                          tooltip: 'Cancel Order & Restore Stock',
+                                          icon: const Icon(Icons.cancel_outlined,
+                                              size: 22,
+                                              color: Color(0xFFC62828)),
+                                          onPressed: () => _confirmCancelKOT(
+                                              context, store, kot),
+                                        ),
                                   ],
                                 ),
                               ],

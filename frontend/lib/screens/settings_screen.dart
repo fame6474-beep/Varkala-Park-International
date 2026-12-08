@@ -538,7 +538,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             fontSize: 16,
                             color: Color(0xFF111827),
                           )),
-                      subtitle: Text('${u.email} • PIN: ${u.pin}',
+                      subtitle: Text('${u.email} • PIN: ••••',
                           style: const TextStyle(
                               color: Color(0xFF374151), fontSize: 14)),
                       trailing: canManage

@@ -95,8 +95,11 @@ class _SalesAnalyticsTabState extends State<_SalesAnalyticsTab> {
     final double grossRev = settled.fold(0.0, (s, o) => s + o.total);
     final double totalGst =
         settled.fold(0.0, (s, o) => s + o.cgst + o.sgst);
+    final double totalSvc =
+        settled.fold(0.0, (s, o) => s + o.serviceCharge);
     final double totalDisc = settled.fold(0.0, (s, o) => s + o.discount);
-    final double netTaxable = (grossRev - totalGst).clamp(0.0, double.infinity);
+    final double netTaxable =
+        (grossRev - totalGst - totalSvc).clamp(0.0, double.infinity);
     final double avgOrder =
         settled.isNotEmpty ? grossRev / settled.length : 0.0;
     final double openVal = openTabs.fold(0.0, (s, o) => s + o.total);
@@ -206,7 +209,7 @@ class _SalesAnalyticsTabState extends State<_SalesAnalyticsTab> {
               _statBox(
                   'Sales Before Tax',
                   '₹${netTaxable.toStringAsFixed(2)}',
-                  'GST ₹${totalGst.toStringAsFixed(0)} • Disc ₹${totalDisc.toStringAsFixed(0)}',
+                  'GST ₹${totalGst.toStringAsFixed(2)} • Svc ₹${totalSvc.toStringAsFixed(0)} • Disc ₹${totalDisc.toStringAsFixed(0)}',
                   barDarkGold),
               _statBox('Average Bill', '₹${avgOrder.toStringAsFixed(2)}',
                   'Bills: ${ordersInRange.length}', restRed),

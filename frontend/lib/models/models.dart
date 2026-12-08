@@ -1,4 +1,4 @@
-enum UserRole { admin, manager, bartender, cashier }
+enum UserRole { admin, manager, bartender, cashier, waiter, kitchen }
 
 extension UserRoleExt on UserRole {
   String get label {
@@ -11,6 +11,10 @@ extension UserRoleExt on UserRole {
         return 'Bartender';
       case UserRole.cashier:
         return 'Cashier';
+      case UserRole.waiter:
+        return 'Waiter';
+      case UserRole.kitchen:
+        return 'Kitchen / KDS';
     }
   }
 
@@ -20,7 +24,12 @@ extension UserRoleExt on UserRole {
   bool get canViewAnalytics =>
       this == UserRole.admin || this == UserRole.manager;
 
+  bool get canCancelOrders =>
+      this == UserRole.admin || this == UserRole.manager;
+
   bool get canManageSettings => this == UserRole.admin;
+
+  bool get canTakeOrders => this != UserRole.kitchen;
 }
 
 class AppUser {
@@ -187,6 +196,23 @@ class CartItem {
     return '${product.name}$opt';
   }
 
+  int get effectiveDeductionPerUnit {
+    if (product.unit == 'ml') {
+      final lower = selectedOption.toLowerCase();
+      if (lower.contains('750ml') || lower.contains('full bottle')) return 750;
+      if (lower.contains('90ml')) return 90;
+      if (lower.contains('60ml')) return 60;
+    }
+    return product.deductionPerUnit;
+  }
+
+  bool get isAlcoholTaxExempt =>
+      product.section == 'bar' &&
+      product.type == 'bar' &&
+      (product.category == 'Spirits' ||
+          product.category == 'Beers' ||
+          product.category == 'Cocktails');
+
   String get cartKey => '${product.id}::$selectedOption::$note';
 
   Map<String, dynamic> toMap() => {
@@ -197,15 +223,16 @@ class CartItem {
         'section': product.section,
         'category': product.category,
         'isVeg': product.isVeg,
+        'isAlcohol': isAlcoholTaxExempt,
         'unit': product.unit,
-        'deductionPerUnit': product.deductionPerUnit,
+        'deductionPerUnit': effectiveDeductionPerUnit,
         'quantity': quantity,
         'note': note,
         'selectedOption': selectedOption,
       };
 }
 
-enum KOTStatus { pending, preparing, ready, served }
+enum KOTStatus { pending, preparing, ready, served, cancelled }
 
 extension KOTStatusExt on KOTStatus {
   String get label {
@@ -218,6 +245,8 @@ extension KOTStatusExt on KOTStatus {
         return 'READY';
       case KOTStatus.served:
         return 'SERVED';
+      case KOTStatus.cancelled:
+        return 'CANCELLED';
     }
   }
 
@@ -230,6 +259,7 @@ extension KOTStatusExt on KOTStatus {
       case KOTStatus.ready:
         return KOTStatus.served;
       case KOTStatus.served:
+      case KOTStatus.cancelled:
         return null;
     }
   }
@@ -350,6 +380,23 @@ class BillOrder {
   });
 
   bool get isOpen => status == 'open';
+
+  double get alcoholSubtotal {
+    return items.fold(0.0, (sum, i) {
+      final isAlc = i['isAlcohol'] == true ||
+          (i['section'] == 'bar' &&
+              i['type'] == 'bar' &&
+              (i['category'] == 'Spirits' ||
+                  i['category'] == 'Beers' ||
+                  i['category'] == 'Cocktails'));
+      if (!isAlc) return sum;
+      final p = (i['price'] as num?)?.toDouble() ?? 0.0;
+      final q = (i['quantity'] as num?)?.toInt() ?? 1;
+      return sum + (p * q);
+    });
+  }
+
+  double get foodMixersSubtotal => (subtotal - alcoholSubtotal).clamp(0.0, subtotal);
 
   Map<String, dynamic> toMap() => {
         'id': id,

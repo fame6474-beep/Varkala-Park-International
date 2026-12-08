@@ -438,21 +438,21 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 14),
         ...store.staffAccounts.map(
           (staff) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 8),
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFFFC107),
                 foregroundColor: const Color(0xFF111827),
                 elevation: 1,
-                minimumSize: const Size(double.infinity, 54),
+                minimumSize: const Size(double.infinity, 44),
                 alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
-              icon: const Icon(Icons.person, size: 22),
+              icon: const Icon(Icons.person, size: 20),
               label: Text(
                 '${staff.role.label} • ${staff.name} (PIN ${staff.pin})',
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),

@@ -345,80 +345,179 @@ class MainLayout extends StatelessWidget {
     final store = context.watch<POSStore>();
     final user = store.currentUser!;
     final isBar = store.activeSection == 'bar';
+    final width = MediaQuery.of(context).size.width;
+    final isMobile = width < 760;
+    final isCompact = width < 1020;
 
-    final List<Widget> pages = [
-      const POSScreen(), // 0: Bar POS
-      const POSScreen(), // 1: Restaurant POS
-      const BillingScreen(), // 2: Billing & Receipts
-      const KOTScreen(), // 3: KOT Queue
+    final List<({Widget page, NavigationRailDestination dest})> navItems = [
+      if (user.role.canTakeOrders) ...[
+        (
+          page: const POSScreen(),
+          dest: const NavigationRailDestination(
+            icon: Icon(Icons.local_bar_outlined),
+            selectedIcon: Icon(Icons.local_bar),
+            label: Text('Bar Drinks'),
+          ),
+        ),
+        (
+          page: const POSScreen(),
+          dest: const NavigationRailDestination(
+            icon: Icon(Icons.restaurant_outlined),
+            selectedIcon: Icon(Icons.restaurant),
+            label: Text('Food Menu'),
+          ),
+        ),
+        (
+          page: const BillingScreen(),
+          dest: const NavigationRailDestination(
+            icon: Icon(Icons.receipt_outlined),
+            selectedIcon: Icon(Icons.receipt),
+            label: Text('Bills'),
+          ),
+        ),
+      ],
+      (
+        page: const KOTScreen(),
+        dest: NavigationRailDestination(
+          icon: Badge(
+            isLabelVisible: store.activeKotsCount > 0,
+            backgroundColor: const Color(0xFFC62828),
+            textColor: Colors.white,
+            label: Text('${store.activeKotsCount}'),
+            child: const Icon(Icons.kitchen_outlined),
+          ),
+          selectedIcon: Badge(
+            isLabelVisible: store.activeKotsCount > 0,
+            backgroundColor: const Color(0xFFFFC107),
+            textColor: const Color(0xFF111827),
+            label: Text('${store.activeKotsCount}'),
+            child: const Icon(Icons.kitchen),
+          ),
+          label: const Text('Orders'),
+        ),
+      ),
       if (user.role.canManageInventory)
-        const InventoryScreen(), // 4: Stock & Vendors
-      const CrmTablesScreen(), // 5: Tables, QR, CRM & Coupons
+        (
+          page: const InventoryScreen(),
+          dest: const NavigationRailDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2),
+            label: Text('Stock'),
+          ),
+        ),
+      if (user.role.canTakeOrders)
+        (
+          page: const CrmTablesScreen(),
+          dest: const NavigationRailDestination(
+            icon: Icon(Icons.table_bar_outlined),
+            selectedIcon: Icon(Icons.table_bar),
+            label: Text('Tables & Guests'),
+          ),
+        ),
       if (user.role.canViewAnalytics)
-        const ReportsScreen(), // 6: Reports & Day Accounts
-      const SettingsScreen(), // 7: Admin & Sync
+        (
+          page: const ReportsScreen(),
+          dest: const NavigationRailDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: Text('Daily Sales'),
+          ),
+        ),
+      if (user.role.canManageSettings)
+        (
+          page: const SettingsScreen(),
+          dest: const NavigationRailDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: Text('Settings'),
+          ),
+        ),
     ];
 
-    final List<NavigationRailDestination> destinations = [
-      const NavigationRailDestination(
-        icon: Icon(Icons.local_bar_outlined),
-        selectedIcon: Icon(Icons.local_bar),
-        label: Text('Bar Drinks'),
-      ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.restaurant_outlined),
-        selectedIcon: Icon(Icons.restaurant),
-        label: Text('Food Menu'),
-      ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.receipt_outlined),
-        selectedIcon: Icon(Icons.receipt),
-        label: Text('Bills'),
-      ),
-      NavigationRailDestination(
-        icon: Badge(
-          isLabelVisible: store.activeKotsCount > 0,
-          backgroundColor: const Color(0xFFC62828),
-          textColor: Colors.white,
-          label: Text('${store.activeKotsCount}'),
-          child: const Icon(Icons.kitchen_outlined),
-        ),
-        selectedIcon: Badge(
-          isLabelVisible: store.activeKotsCount > 0,
-          backgroundColor: const Color(0xFFFFC107),
-          textColor: const Color(0xFF111827),
-          label: Text('${store.activeKotsCount}'),
-          child: const Icon(Icons.kitchen),
-        ),
-        label: const Text('Orders'),
-      ),
-      if (user.role.canManageInventory)
-        const NavigationRailDestination(
-          icon: Icon(Icons.inventory_2_outlined),
-          selectedIcon: Icon(Icons.inventory_2),
-          label: Text('Stock'),
-        ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.table_bar_outlined),
-        selectedIcon: Icon(Icons.table_bar),
-        label: Text('Tables & Guests'),
-      ),
-      if (user.role.canViewAnalytics)
-        const NavigationRailDestination(
-          icon: Icon(Icons.bar_chart_outlined),
-          selectedIcon: Icon(Icons.bar_chart),
-          label: Text('Daily Sales'),
-        ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.settings_outlined),
-        selectedIcon: Icon(Icons.settings),
-        label: Text('Settings'),
-      ),
-    ];
+    final safeIndex = store.navIndex.clamp(0, navItems.length - 1);
 
-    final safeIndex = store.navIndex.clamp(0, pages.length - 1);
+    void onSelectNav(int idx) {
+      if (user.role.canTakeOrders) {
+        if (idx == 0) {
+          store.setActiveSection('bar');
+        } else if (idx == 1) {
+          store.setActiveSection('restaurant');
+        }
+      }
+      store.setNavIndex(idx);
+    }
 
     return Scaffold(
+      drawer: isMobile
+          ? Drawer(
+              backgroundColor: Colors.white,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      color: const Color(0xFFC62828),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            store.storeProfile.hotelName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${user.name} (${user.role.label})',
+                            style: const TextStyle(
+                              color: Color(0xFFFEF3C7),
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: navItems.length,
+                        itemBuilder: (ctx, idx) {
+                          final item = navItems[idx];
+                          final selected = idx == safeIndex;
+                          return ListTile(
+                            selected: selected,
+                            selectedTileColor: const Color(0xFFFEE2E2),
+                            leading: selected
+                                ? item.dest.selectedIcon
+                                : item.dest.icon,
+                            title: DefaultTextStyle(
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: selected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: selected
+                                    ? const Color(0xFFC62828)
+                                    : const Color(0xFF111827),
+                              ),
+                              child: item.dest.label,
+                            ),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              onSelectNav(idx);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF111827),
@@ -439,95 +538,103 @@ class MainLayout extends StatelessWidget {
               child: Icon(
                 isBar ? Icons.local_bar : Icons.restaurant,
                 color: isBar ? const Color(0xFF111827) : Colors.white,
-                size: 24,
+                size: 22,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Flexible(
               child: Text(
-                store.storeProfile.hotelName,
+                isMobile ? 'Varkala Park POS' : store.storeProfile.hotelName,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF111827),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isBar ? const Color(0xFFFEF3C7) : const Color(0xFFFEE2E2),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isBar
-                      ? const Color(0xFFB45309)
-                      : const Color(0xFFC62828),
-                  width: 1.5,
-                ),
-              ),
-              child: Text(
-                isBar ? 'BAR COUNTER' : 'RESTAURANT KITCHEN',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: isCompact ? 16 : 19,
                   fontWeight: FontWeight.w800,
-                  color: isBar
-                      ? const Color(0xFF92400E)
-                      : const Color(0xFFB91C1C),
+                  color: const Color(0xFF111827),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: const Color(0xFF15803D),
-                  width: 1.2,
+            if (!isCompact) ...[
+              const SizedBox(width: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isBar
+                      ? const Color(0xFFFEF3C7)
+                      : const Color(0xFFFEE2E2),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isBar
+                        ? const Color(0xFFB45309)
+                        : const Color(0xFFC62828),
+                    width: 1.5,
+                  ),
+                ),
+                child: Text(
+                  isBar ? 'BAR COUNTER' : 'RESTAURANT',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: isBar
+                        ? const Color(0xFF92400E)
+                        : const Color(0xFFB91C1C),
+                  ),
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.check_circle_outline,
-                    size: 16,
-                    color: Color(0xFF15803D),
+              const SizedBox(width: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: const Color(0xFF15803D),
+                    width: 1.2,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    store.firebase.isConnected ? 'Live Sync On' : 'POS Ready',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.check_circle_outline,
+                      size: 15,
                       color: Color(0xFF15803D),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 5),
+                    Text(
+                      store.firebase.isConnected ? 'Live Sync On' : 'POS Ready',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            ],
           ],
         ),
         actions: [
           if (store.openOrders.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(right: 6),
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFFFC107),
                   foregroundColor: const Color(0xFF111827),
-                  minimumSize: const Size(0, 44),
+                  minimumSize: const Size(0, 40),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
-                icon: const Icon(Icons.table_restaurant, size: 20),
+                icon: const Icon(Icons.table_restaurant, size: 18),
                 label: Text(
-                  '${store.openOrders.length} Open Table${store.openOrders.length > 1 ? 's' : ''}',
+                  isMobile
+                      ? '${store.openOrders.length}'
+                      : '${store.openOrders.length} Open',
                   style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w800),
+                      fontSize: 13, fontWeight: FontWeight.w800),
                 ),
                 onPressed: () => _showOpenTablesDialog(context, store),
               ),
@@ -538,7 +645,7 @@ class MainLayout extends StatelessWidget {
               IconButton(
                 icon: const Icon(
                   Icons.notifications_outlined,
-                  size: 28,
+                  size: 26,
                   color: Color(0xFF111827),
                 ),
                 tooltip: 'Alerts',
@@ -549,7 +656,7 @@ class MainLayout extends StatelessWidget {
                   right: 6,
                   top: 6,
                   child: Container(
-                    padding: const EdgeInsets.all(5),
+                    padding: const EdgeInsets.all(4),
                     decoration: const BoxDecoration(
                       color: Color(0xFFC62828),
                       shape: BoxShape.circle,
@@ -557,7 +664,7 @@ class MainLayout extends StatelessWidget {
                     child: Text(
                       '${store.unreadNotifications}',
                       style: const TextStyle(
-                        fontSize: 11,
+                        fontSize: 10,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
@@ -566,62 +673,59 @@ class MainLayout extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFCBD5E1)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.person, size: 18, color: Color(0xFFC62828)),
-                const SizedBox(width: 6),
-                Text(
-                  '${user.name} (${user.role.label})',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF111827),
+          if (!isMobile) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFCBD5E1)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.person, size: 17, color: Color(0xFFC62828)),
+                  const SizedBox(width: 5),
+                  Text(
+                    isCompact
+                        ? user.role.label
+                        : '${user.name} (${user.role.label})',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF111827),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
+          ],
+          const SizedBox(width: 6),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 42),
+              minimumSize: const Size(0, 40),
               foregroundColor: const Color(0xFFB91C1C),
               side: const BorderSide(color: Color(0xFFC62828), width: 1.5),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             ),
-            icon: const Icon(Icons.logout, size: 18),
-            label: const Text('Sign Out', style: TextStyle(fontSize: 14)),
+            icon: const Icon(Icons.logout, size: 17),
+            label: Text(isMobile ? '' : 'Sign Out',
+                style: const TextStyle(fontSize: 13)),
             onPressed: () => store.logout(),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Row(
+      body: isMobile
+          ? navItems[safeIndex].page
+          : Row(
               children: [
                 NavigationRail(
-                  minWidth: 112,
+                  minWidth: 108,
                   backgroundColor: Colors.white,
                   indicatorColor: const Color(0xFFC62828),
                   selectedIndex: safeIndex,
-                  onDestinationSelected: (idx) {
-                    if (idx == 0) {
-                      store.setActiveSection('bar');
-                    } else if (idx == 1) {
-                      store.setActiveSection('restaurant');
-                    }
-                    store.setNavIndex(idx);
-                  },
+                  onDestinationSelected: onSelectNav,
                   selectedIconTheme:
                       const IconThemeData(color: Colors.white, size: 28),
                   selectedLabelTextStyle: const TextStyle(
@@ -637,19 +741,16 @@ class MainLayout extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                   labelType: NavigationRailLabelType.all,
-                  destinations: destinations,
+                  destinations: navItems.map((e) => e.dest).toList(),
                 ),
                 const VerticalDivider(
                   thickness: 1.5,
                   width: 1.5,
                   color: Color(0xFFCBD5E1),
                 ),
-                Expanded(child: pages[safeIndex]),
+                Expanded(child: navItems[safeIndex].page),
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

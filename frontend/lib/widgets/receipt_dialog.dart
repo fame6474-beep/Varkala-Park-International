@@ -300,13 +300,15 @@ class ThermalReceiptPaper extends StatelessWidget {
             }),
             const _DashedDivider(),
             _amountRow('Subtotal', order.subtotal),
+            if (order.alcoholSubtotal > 0)
+              _amountRow('Liquor (GST Exempt / Bar)', order.alcoholSubtotal),
             if (order.discount > 0)
               _amountRow(
                 'Discount${order.couponCode.isNotEmpty ? ' (${order.couponCode})' : ''}',
                 -order.discount,
               ),
-            _amountRow('CGST (2.5%)', order.cgst),
-            _amountRow('SGST (2.5%)', order.sgst),
+            _amountRow('Food & Mixers CGST (2.5%)', order.cgst),
+            _amountRow('Food & Mixers SGST (2.5%)', order.sgst),
             if (order.serviceCharge > 0)
               _amountRow('Service Charge (5%)', order.serviceCharge),
             const Divider(color: Colors.black54, height: 10),
