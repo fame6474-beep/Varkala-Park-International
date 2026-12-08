@@ -13,7 +13,7 @@ class FirebaseService {
 
   String? fcmToken;
   String statusMessage =
-      'Network Online • Ready for Firebase Instant Sync (Add keys in firebase_options.dart)';
+      'POS Ready • Add Firebase keys in firebase_options.dart for multi-device sync';
 
   FirebaseFirestore? get _db =>
       _initialized ? FirebaseFirestore.instance : null;
@@ -25,7 +25,7 @@ class FirebaseService {
     if (!DefaultFirebaseOptions.isConfigured) {
       _initialized = false;
       statusMessage =
-          'Online Mandatory Mode (Add Firebase keys in firebase_options.dart for live multi-device Firestore sync)';
+          'POS Ready (Add Firebase keys in firebase_options.dart for live multi-device Firestore sync)';
       return;
     }
 

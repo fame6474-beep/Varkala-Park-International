@@ -1768,7 +1768,7 @@ class _CartSectionState extends State<CartSection> {
                           side: const BorderSide(color: barDarkGold, width: 1.5),
                           minimumSize: const Size(0, 48),
                         ),
-                        onPressed: (store.cart.isEmpty || !store.isOnline)
+                        onPressed: store.cart.isEmpty
                             ? null
                             : () async {
                                 final order = await store.processCheckout(
@@ -1802,7 +1802,7 @@ class _CartSectionState extends State<CartSection> {
                         padding: const EdgeInsets.symmetric(
                             vertical: 12, horizontal: 16),
                       ),
-                      onPressed: (store.cart.isEmpty || !store.isOnline)
+                      onPressed: store.cart.isEmpty
                           ? null
                           : () => _openSplitBillDialog(context, store),
                       child: const Text('Split'),
@@ -1821,7 +1821,7 @@ class _CartSectionState extends State<CartSection> {
                       minimumSize: const Size(0, 56),
                     ),
                     icon: const Icon(Icons.print, size: 22),
-                    onPressed: (store.cart.isEmpty || !store.isOnline)
+                    onPressed: store.cart.isEmpty
                         ? null
                         : () async {
                             final order = await store.processCheckout(
@@ -1846,12 +1846,10 @@ class _CartSectionState extends State<CartSection> {
                               );
                             }
                           },
-                    label: Text(
-                      !store.isOnline
-                          ? 'Needs Internet to Bill'
-                          : 'Pay & Print Bill',
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800),
+                    label: const Text(
+                      'Pay & Print Bill',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                     ),
                   ),
                 ),

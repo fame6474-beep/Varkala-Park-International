@@ -1,17 +1,13 @@
 import 'dart:async';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/models.dart';
 
-/// Local persistence cache & real-time network monitor.
-/// Network is mandatory: orders, KOTs, and stock edits sync immediately when online
-/// instead of deferring to an offline queue.
+/// Local Hive persistence for menu, bills, KOTs, CRM, and store settings.
 class OfflineSyncService {
   static const String _productsBoxName = 'products_box';
   static const String _ordersBoxName = 'orders_box';
   static const String _kotsBoxName = 'kots_box';
   static const String _notificationsBoxName = 'notifications_box';
-  static const String _syncQueueBoxName = 'sync_queue_box';
   static const String _sessionBoxName = 'session_box';
   static const String _crmBoxName = 'crm_box';
   static const String _couponsBoxName = 'coupons_box';
@@ -36,12 +32,7 @@ class OfflineSyncService {
   late Box _expensesBox;
   late Box _configBox;
 
-  bool isOnline = true;
-  StreamSubscription<List<ConnectivityResult>>? _connSub;
-
-  Future<void> init({
-    required void Function(bool online) onConnectivityChanged,
-  }) async {
+  Future<void> init() async {
     await Hive.initFlutter();
     _productsBox = await Hive.openBox(_productsBoxName);
     _ordersBox = await Hive.openBox(_ordersBoxName);
@@ -56,27 +47,6 @@ class OfflineSyncService {
     _poBox = await Hive.openBox(_poBoxName);
     _expensesBox = await Hive.openBox(_expensesBoxName);
     _configBox = await Hive.openBox(_configBoxName);
-
-    if (await Hive.boxExists(_syncQueueBoxName)) {
-      final legacyQueue = await Hive.openBox(_syncQueueBoxName);
-      await legacyQueue.clear();
-      await legacyQueue.close();
-    }
-
-    final initial = await Connectivity().checkConnectivity();
-    isOnline = !initial.contains(ConnectivityResult.none);
-
-    _connSub = Connectivity().onConnectivityChanged.listen((results) {
-      final nowOnline = !results.contains(ConnectivityResult.none);
-      if (isOnline != nowOnline) {
-        isOnline = nowOnline;
-        onConnectivityChanged(nowOnline);
-      }
-    });
-  }
-
-  void dispose() {
-    _connSub?.cancel();
   }
 
   // Products

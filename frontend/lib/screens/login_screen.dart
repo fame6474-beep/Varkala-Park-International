@@ -142,32 +142,24 @@ class _LoginScreenState extends State<LoginScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
-                            color: !store.isOnline
-                                ? const Color(0xFFFEE2E2)
-                                : const Color(0xFFDCFCE7),
+                            color: const Color(0xFFDCFCE7),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                !store.isOnline ? Icons.wifi_off : Icons.wifi,
+                              const Icon(
+                                Icons.check_circle_outline,
                                 size: 16,
-                                color: !store.isOnline
-                                    ? const Color(0xFFB91C1C)
-                                    : const Color(0xFF15803D),
+                                color: Color(0xFF15803D),
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                !store.isOnline
-                                    ? 'Needs Wi-Fi'
-                                    : (store.firebase.isConnected
-                                        ? 'Live Sync On'
-                                        : 'Online & Ready'),
-                                style: TextStyle(
-                                  color: !store.isOnline
-                                      ? const Color(0xFFB91C1C)
-                                      : const Color(0xFF15803D),
+                                store.firebase.isConnected
+                                    ? 'Live Sync On'
+                                    : 'POS Ready',
+                                style: const TextStyle(
+                                  color: Color(0xFF15803D),
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,
                                 ),

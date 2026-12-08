@@ -132,7 +132,6 @@ class POSStore extends ChangeNotifier {
   List<PurchaseOrder> get purchaseOrders => _purchaseOrders;
   List<DailyExpenseItem> get expenses => _expenses;
   int get unreadNotifications => _notifications.where((n) => !n.isRead).length;
-  bool get isOnline => offlineSync.isOnline;
 
   List<String> get currentTables =>
       activeSection == 'bar' ? barTables : restaurantTables;
@@ -270,12 +269,7 @@ class POSStore extends ChangeNotifier {
   Future<void> initialize() async {
     if (isInitialized) return;
 
-    await offlineSync.init(onConnectivityChanged: (online) {
-      if (online) {
-        lastSyncError = null;
-      }
-      notifyListeners();
-    });
+    await offlineSync.init();
 
     await firebase.init(
       onForegroundMessage: (title, body) {
@@ -369,7 +363,6 @@ class POSStore extends ChangeNotifier {
   void dispose() {
     _prodSub?.cancel();
     _kotSub?.cancel();
-    offlineSync.dispose();
     super.dispose();
   }
 
@@ -582,12 +575,6 @@ class POSStore extends ChangeNotifier {
     bool keepOpen = false,
   }) async {
     if (_cart.isEmpty) return null;
-    if (!offlineSync.isOnline) {
-      lastSyncError =
-          'Network connection is mandatory for billing and instant sync.';
-      notifyListeners();
-      return null;
-    }
 
     lastSyncError = null;
     final tableUsed = activeTable;
@@ -770,11 +757,6 @@ class POSStore extends ChangeNotifier {
     String splitSummary = 'Full Bill',
     PromoCoupon? extraCoupon,
   }) async {
-    if (!offlineSync.isOnline) {
-      lastSyncError = 'Network connection required to settle open bill.';
-      notifyListeners();
-      return null;
-    }
     final idx = _orders.indexWhere((o) => o.id == orderId);
     if (idx < 0) return null;
 
@@ -944,11 +926,6 @@ class POSStore extends ChangeNotifier {
   }
 
   Future<bool> advanceKOTStatus(String kotId) async {
-    if (!offlineSync.isOnline) {
-      lastSyncError = 'Network required to update KOT status.';
-      notifyListeners();
-      return false;
-    }
     final idx = _kots.indexWhere((k) => k.id == kotId);
     if (idx < 0) return false;
     final next = _kots[idx].status.next;
@@ -980,11 +957,6 @@ class POSStore extends ChangeNotifier {
   }
 
   Future<bool> restockProduct(String productId, int amount) async {
-    if (!offlineSync.isOnline) {
-      lastSyncError = 'Network required to sync stock restock.';
-      notifyListeners();
-      return false;
-    }
     final idx = _products.indexWhere((p) => p.id == productId);
     if (idx < 0 || amount <= 0) return false;
 
@@ -1012,7 +984,6 @@ class POSStore extends ChangeNotifier {
   }
 
   Future<void> applyAllAISuggestedReorders() async {
-    if (!offlineSync.isOnline) return;
     final suggestions = aiReorderSuggestions;
     for (final s in suggestions) {
       await restockProduct(s.product.id, s.suggestedReorderAmount);
@@ -1025,7 +996,7 @@ class POSStore extends ChangeNotifier {
   }
 
   Future<void> refreshCloudSync() async {
-    if (!offlineSync.isOnline || isSyncing) return;
+    if (isSyncing) return;
     isSyncing = true;
     lastSyncError = null;
     notifyListeners();

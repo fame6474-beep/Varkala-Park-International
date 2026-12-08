@@ -482,40 +482,28 @@ class MainLayout extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: store.isOnline
-                    ? const Color(0xFFDCFCE7)
-                    : const Color(0xFFFEE2E2),
+                color: const Color(0xFFDCFCE7),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: store.isOnline
-                      ? const Color(0xFF15803D)
-                      : const Color(0xFFC62828),
+                  color: const Color(0xFF15803D),
                   width: 1.2,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    store.isOnline ? Icons.wifi : Icons.wifi_off,
+                  const Icon(
+                    Icons.check_circle_outline,
                     size: 16,
-                    color: store.isOnline
-                        ? const Color(0xFF15803D)
-                        : const Color(0xFFB91C1C),
+                    color: Color(0xFF15803D),
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    !store.isOnline
-                        ? 'Offline • Needs Internet'
-                        : (store.firebase.isConnected
-                            ? 'Live Sync On'
-                            : 'Online Ready'),
-                    style: TextStyle(
+                    store.firebase.isConnected ? 'Live Sync On' : 'POS Ready',
+                    style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
-                      color: store.isOnline
-                          ? const Color(0xFF15803D)
-                          : const Color(0xFFB91C1C),
+                      color: Color(0xFF15803D),
                     ),
                   ),
                 ],
@@ -618,27 +606,6 @@ class MainLayout extends StatelessWidget {
       ),
       body: Column(
         children: [
-          if (!store.isOnline)
-            Container(
-              width: double.infinity,
-              color: const Color(0xFFB91C1C),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.wifi_off, color: Colors.white, size: 20),
-                  SizedBox(width: 10),
-                  Text(
-                    'NO INTERNET CONNECTION — Please connect to Wi-Fi for live billing and stock sync.',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           Expanded(
             child: Row(
               children: [

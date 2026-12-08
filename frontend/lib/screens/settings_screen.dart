@@ -292,14 +292,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   foregroundColor: const Color(0xFF111827),
                   minimumSize: const Size(0, 48),
                 ),
-                onPressed: (store.isSyncing || !store.isOnline)
+                onPressed: store.isSyncing
                     ? null
                     : () => store.refreshCloudSync(),
                 icon: const Icon(Icons.sync),
                 label: Text(
-                  !store.isOnline
-                      ? 'Needs Internet'
-                      : (store.isSyncing ? 'Syncing...' : 'Check Cloud Sync'),
+                  store.isSyncing ? 'Syncing...' : 'Check Cloud Sync',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
