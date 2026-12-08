@@ -12,7 +12,7 @@ class POSScreen extends StatelessWidget {
     final width = MediaQuery.of(context).size.width;
     final isWide = width >= 900;
     if (isWide) {
-      final cartFlex = width < 1240 ? 3 : 2;
+      final cartFlex = width < 1380 ? 3 : 2;
       return Row(
         children: [
           const Expanded(flex: 5, child: ProductGrid()),
@@ -1724,6 +1724,20 @@ class _CartSectionState extends State<CartSection> {
                               : const Color(0xFFC62828),
                         ),
                       ),
+                      if (customRem.abs() > 0.05) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          customRem > 0
+                              ? 'Short by ₹${customRem.toStringAsFixed(2)} — enter full ₹${total.toStringAsFixed(2)} to settle.'
+                              : 'Overpaid by ₹${(-customRem).toStringAsFixed(2)} — adjust to ₹${total.toStringAsFixed(2)}.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB91C1C),
+                          ),
+                        ),
+                      ],
                     ],
                   ],
                 ),
@@ -1739,35 +1753,38 @@ class _CartSectionState extends State<CartSection> {
                   backgroundColor: const Color(0xFFC62828),
                   foregroundColor: Colors.white,
                 ),
-                onPressed: () async {
-                  String summary = 'Full Bill';
-                  String payLabel = 'Split ($_paymentMethod)';
-                  if (splitMode == 'Equal') {
-                    summary =
-                        'Equal Split ($guests x ₹${perGuest.toStringAsFixed(2)})';
-                  } else if (splitMode == 'By Item') {
-                    summary =
-                        'By Item (${selectedItemKeys.length} items: ₹${selectedBillShare.toStringAsFixed(2)} | Rem: ₹${remainingItemShare.toStringAsFixed(2)})';
-                  } else {
-                    summary =
-                        'Custom Split (Cash ₹${cashAmt.toStringAsFixed(0)}, UPI ₹${upiAmt.toStringAsFixed(0)}, Card ₹${cardAmt.toStringAsFixed(0)})';
-                    payLabel = 'Split (Custom)';
-                  }
-                  Navigator.pop(ctx);
-                  final order = await store.processCheckout(
-                    paymentMethod: payLabel,
-                    splitSummary: summary,
-                  );
-                  if (context.mounted && order != null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                            'Bill ${order.id} placed ($summary) • Order sent!'),
-                      ),
-                    );
-                    await ReceiptPreviewDialog.show(context, order);
-                  }
-                },
+                onPressed: (splitMode == 'Custom' && customRem.abs() > 0.05) ||
+                        (splitMode == 'By Item' && selectedItemKeys.isEmpty)
+                    ? null
+                    : () async {
+                        String summary = 'Full Bill';
+                        String payLabel = 'Split ($_paymentMethod)';
+                        if (splitMode == 'Equal') {
+                          summary =
+                              'Equal Split ($guests x ₹${perGuest.toStringAsFixed(2)})';
+                        } else if (splitMode == 'By Item') {
+                          summary =
+                              'By Item (${selectedItemKeys.length} items: ₹${selectedBillShare.toStringAsFixed(2)} | Rem: ₹${remainingItemShare.toStringAsFixed(2)})';
+                        } else {
+                          summary =
+                              'Custom Split (Cash ₹${cashAmt.toStringAsFixed(0)}, UPI ₹${upiAmt.toStringAsFixed(0)}, Card ₹${cardAmt.toStringAsFixed(0)})';
+                          payLabel = 'Split (Custom)';
+                        }
+                        Navigator.pop(ctx);
+                        final order = await store.processCheckout(
+                          paymentMethod: payLabel,
+                          splitSummary: summary,
+                        );
+                        if (context.mounted && order != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                  'Bill ${order.id} placed ($summary) • Order sent!'),
+                            ),
+                          );
+                          await ReceiptPreviewDialog.show(context, order);
+                        }
+                      },
                 child: const Text('Finish Split Bill'),
               ),
             ],
@@ -1802,7 +1819,7 @@ class _CartSectionState extends State<CartSection> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Current Order (${isBar ? 'Bar' : 'Kitchen'})',
+                        '${isBar ? 'Bar' : 'Food'} Order',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

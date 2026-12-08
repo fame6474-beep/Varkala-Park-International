@@ -209,6 +209,46 @@ class POSStore extends ChangeNotifier {
             m['category'] == 'Cocktails');
   }
 
+  bool _isBarRevenueItem(Map<String, dynamic> m, String fallbackSection) {
+    final sec = m['section']?.toString();
+    if (sec == 'bar' || sec == 'restaurant') return sec == 'bar';
+    final typ = m['type']?.toString();
+    if (typ == 'bar') return true;
+    if (typ == 'kitchen') return false;
+    final name = (m['name']?.toString() ?? '').toLowerCase();
+    for (final p in _products) {
+      final pName = p.name.toLowerCase();
+      if (name == pName || name.startsWith('$pName (')) {
+        return p.section == 'bar';
+      }
+    }
+    return fallbackSection == 'bar';
+  }
+
+  ({double barTotal, double kitchenTotal}) computeSectionRevenue(
+      BillOrder order) {
+    double barRaw = 0.0;
+    double restRaw = 0.0;
+    for (final item in order.items) {
+      final line = (((item['price'] as num?)?.toDouble() ?? 0.0) *
+          ((item['quantity'] as num?)?.toInt() ?? 1));
+      if (_isBarRevenueItem(item, order.section)) {
+        barRaw += line;
+      } else {
+        restRaw += line;
+      }
+    }
+    final rawSum = barRaw + restRaw;
+    if (rawSum <= 0) {
+      return order.section == 'bar'
+          ? (barTotal: order.total, kitchenTotal: 0.0)
+          : (barTotal: 0.0, kitchenTotal: order.total);
+    }
+    final barShare = _r2(order.total * (barRaw / rawSum));
+    final restShare = _r2(order.total - barShare);
+    return (barTotal: barShare, kitchenTotal: restShare);
+  }
+
   ({double cgst, double sgst, double total}) _computeOrderTotals({
     required double subtotal,
     required double alcoholSubtotal,
@@ -599,6 +639,10 @@ class POSStore extends ChangeNotifier {
     final match = staffAccounts.where((u) => u.pin == pin).toList();
     if (match.isEmpty) return false;
     currentUser = match.first;
+    _cart.clear();
+    appliedCoupon = null;
+    selectedGuest = null;
+    includeServiceCharge = false;
     navIndex = currentUser!.role == UserRole.kitchen ? 3 : 0;
     await offlineSync.saveCurrentUser(currentUser);
     notifyListeners();
@@ -981,6 +1025,7 @@ class POSStore extends ChangeNotifier {
     _cart.clear();
     appliedCoupon = null;
     selectedGuest = null;
+    includeServiceCharge = false;
     notifyListeners();
     return order;
   }
@@ -1065,6 +1110,8 @@ class POSStore extends ChangeNotifier {
     final fromOrder = _orders[fromIdx];
     final toIdx =
         _orders.indexWhere((o) => o.isOpen && o.tableNumber == toTable);
+    late final BillOrder? updatedTarget;
+    final List<KOTTicket> updatedKots = [];
 
     if (toIdx >= 0) {
       // Merge into target open table
@@ -1108,11 +1155,8 @@ class POSStore extends ChangeNotifier {
         createdAt: toOrder.createdAt,
       );
       _orders[toIdx] = merged;
-      await offlineSync.saveOrder(merged);
-      await historyApi.upsertOrder(merged);
+      updatedTarget = merged;
       _orders.removeAt(fromIdx);
-      await offlineSync.deleteOrder(fromOrder.id);
-      await historyApi.deleteOrder(fromOrder.id);
     } else {
       final moved = BillOrder(
         id: fromOrder.id,
@@ -1135,8 +1179,7 @@ class POSStore extends ChangeNotifier {
         createdAt: fromOrder.createdAt,
       );
       _orders[fromIdx] = moved;
-      await offlineSync.saveOrder(moved);
-      await historyApi.upsertOrder(moved);
+      updatedTarget = moved;
     }
 
     for (var i = 0; i < _kots.length; i++) {
@@ -1144,30 +1187,182 @@ class POSStore extends ChangeNotifier {
         final k = _kots[i];
         _kots[i] = KOTTicket(
           id: k.id,
-          orderId: toIdx >= 0 ? _orders[toIdx].id : k.orderId,
+          orderId: updatedTarget.id,
           tableNumber: toTable,
           destination: k.destination,
           items: k.items,
           status: k.status,
           createdAt: k.createdAt,
         );
-        await offlineSync.saveKOT(_kots[i]);
-        await historyApi.upsertKOT(_kots[i]);
+        updatedKots.add(_kots[i]);
       }
     }
 
+    // Update active table & notify synchronously so CartSection refreshes at once
     setTable(toTable);
-    notifyListeners();
+
+    await offlineSync.saveOrder(updatedTarget);
+    await historyApi.upsertOrder(updatedTarget);
+    if (toIdx >= 0) {
+      await offlineSync.deleteOrder(fromOrder.id);
+      await historyApi.deleteOrder(fromOrder.id);
+    }
+    for (final k in updatedKots) {
+      await offlineSync.saveKOT(k);
+      await historyApi.upsertKOT(k);
+    }
   }
 
   Future<void> deleteBill(String orderId) async {
     _orders.removeWhere((o) => o.id == orderId);
+    final orphanedKots = _kots.where((k) => k.orderId == orderId).toList();
+    _kots.removeWhere((k) => k.orderId == orderId);
+    notifyListeners();
+
     await offlineSync.deleteOrder(orderId);
     await historyApi.deleteOrder(orderId);
+    for (final k in orphanedKots) {
+      await offlineSync.deleteKOT(k.id);
+      await historyApi.deleteKOT(k.id);
+    }
     if (firebase.isConnected) {
       await firebase.deleteOrder(orderId);
     }
+  }
+
+  Future<bool> removeOpenBillItem(String orderId, int itemIndex) async {
+    if (!(currentUser?.role.canCancelOrders ?? false)) return false;
+    final billIdx = _orders.indexWhere((o) => o.id == orderId);
+    if (billIdx < 0) return false;
+    final bill = _orders[billIdx];
+    if (!bill.isOpen || itemIndex < 0 || itemIndex >= bill.items.length) {
+      return false;
+    }
+
+    final remainingItems = List<Map<String, dynamic>>.from(bill.items);
+    final removed = remainingItems.removeAt(itemIndex);
+    final removedName = removed['name']?.toString() ?? 'Item';
+    final removedQty = (removed['quantity'] as num?)?.toInt() ?? 1;
+    int deductionPerUnit =
+        (removed['deductionPerUnit'] as num?)?.toInt() ?? 1;
+
+    final pIdx = _products.indexWhere(
+      (p) =>
+          removedName == p.name || removedName.startsWith('${p.name} ('),
+    );
+    if (pIdx >= 0) {
+      final p = _products[pIdx];
+      if (deductionPerUnit == 1 && p.unit == 'ml') {
+        final lower = removedName.toLowerCase();
+        if (lower.contains('750ml') || lower.contains('full bottle')) {
+          deductionPerUnit = 750;
+        } else if (lower.contains('90ml')) {
+          deductionPerUnit = 90;
+        } else if (lower.contains('60ml')) {
+          deductionPerUnit = 60;
+        } else {
+          deductionPerUnit = p.deductionPerUnit;
+        }
+      }
+      _products[pIdx] = p.copyWith(
+        stockLeft: p.stockLeft + (removedQty * deductionPerUnit),
+        totalSoldUnits:
+            (p.totalSoldUnits - removedQty).clamp(0, 999999),
+      );
+      await offlineSync.saveProducts(_products);
+    }
+
+    // Update or void matching item in active KOTs for this open bill
+    for (var i = 0; i < _kots.length; i++) {
+      final k = _kots[i];
+      if (k.orderId == orderId && k.status != KOTStatus.cancelled) {
+        final kItems = List<KOTItem>.from(k.items);
+        final matchIdx =
+            kItems.indexWhere((ki) => ki.name == removedName);
+        if (matchIdx >= 0) {
+          kItems.removeAt(matchIdx);
+          final updatedKot = KOTTicket(
+            id: k.id,
+            orderId: k.orderId,
+            tableNumber: k.tableNumber,
+            destination: k.destination,
+            items: kItems.isEmpty ? k.items : kItems,
+            status: kItems.isEmpty ? KOTStatus.cancelled : k.status,
+            createdAt: k.createdAt,
+          );
+          _kots[i] = updatedKot;
+          await offlineSync.saveKOT(updatedKot);
+          await historyApi.upsertKOT(updatedKot);
+          break;
+        }
+      }
+    }
+
+    if (remainingItems.isEmpty) {
+      _orders.removeAt(billIdx);
+      await offlineSync.deleteOrder(bill.id);
+      await historyApi.deleteOrder(bill.id);
+    } else {
+      final double newSub = _r2(remainingItems.fold(
+        0.0,
+        (sum, i) =>
+            sum +
+            (((i['price'] as num?)?.toDouble() ?? 0.0) *
+                ((i['quantity'] as num?)?.toInt() ?? 1)),
+      ));
+      final double newAlcSub = _r2(remainingItems
+          .where(_isAlcoholItemMap)
+          .fold(
+            0.0,
+            (sum, i) =>
+                sum +
+                (((i['price'] as num?)?.toDouble() ?? 0.0) *
+                    ((i['quantity'] as num?)?.toInt() ?? 1)),
+          ));
+      final double newDisc = bill.discount.clamp(0.0, newSub);
+      final double newSvc = bill.serviceCharge > 0
+          ? _r2((newSub - newDisc).clamp(0.0, double.infinity) * 0.05)
+          : 0.0;
+      final taxResult = _computeOrderTotals(
+        subtotal: newSub,
+        alcoholSubtotal: newAlcSub,
+        discount: newDisc,
+        serviceCharge: newSvc,
+      );
+      final updatedBill = BillOrder(
+        id: bill.id,
+        section: bill.section,
+        tableNumber: bill.tableNumber,
+        roomNumber: bill.roomNumber,
+        items: remainingItems,
+        subtotal: newSub,
+        discount: newDisc,
+        couponCode: bill.couponCode,
+        cgst: taxResult.cgst,
+        sgst: taxResult.sgst,
+        serviceCharge: newSvc,
+        total: taxResult.total,
+        paymentMethod: bill.paymentMethod,
+        splitSummary: bill.splitSummary,
+        cashierName: bill.cashierName,
+        guestName: bill.guestName,
+        guestPhone: bill.guestPhone,
+        status: bill.status,
+        createdAt: bill.createdAt,
+        syncedToFirebase: firebase.isConnected,
+      );
+      _orders[billIdx] = updatedBill;
+      await offlineSync.saveOrder(updatedBill);
+      await historyApi.upsertOrder(updatedBill);
+    }
+
+    addNotification(
+      'Item Removed: $removedName',
+      'Removed ${removedQty}x $removedName from ${bill.tableNumber} ($orderId) by ${currentUser?.name ?? 'Staff'}. Stock restored.',
+      'kot',
+    );
     notifyListeners();
+    return true;
   }
 
   Future<bool> cancelKOTOrder(String kotId) async {

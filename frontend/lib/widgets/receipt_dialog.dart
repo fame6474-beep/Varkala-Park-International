@@ -5,7 +5,7 @@ import '../models/models.dart';
 import '../services/pdf_export_service.dart';
 import '../state/pos_store.dart';
 
-class ReceiptPreviewDialog extends StatelessWidget {
+class ReceiptPreviewDialog extends StatefulWidget {
   final BillOrder order;
 
   const ReceiptPreviewDialog({super.key, required this.order});
@@ -18,9 +18,20 @@ class ReceiptPreviewDialog extends StatelessWidget {
   }
 
   @override
+  State<ReceiptPreviewDialog> createState() => _ReceiptPreviewDialogState();
+}
+
+class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
+  bool _editItemsMode = false;
+
+  @override
   Widget build(BuildContext context) {
     final store = context.watch<POSStore>();
     final profile = store.storeProfile;
+    final matching = store.orders.where((o) => o.id == widget.order.id);
+    final liveOrder = matching.isNotEmpty ? matching.first : widget.order;
+    final canEditOpen =
+        liveOrder.isOpen && (store.currentUser?.role.canCancelOrders ?? false);
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -30,7 +41,7 @@ class ReceiptPreviewDialog extends StatelessWidget {
         side: const BorderSide(color: Color(0xFFCBD5E1), width: 1.5),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 760),
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 760),
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
@@ -39,26 +50,54 @@ class ReceiptPreviewDialog extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.receipt_long,
-                          color: Color(0xFFC62828), size: 26),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Receipt • ${order.id}',
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF111827),
+                  Flexible(
+                    child: Row(
+                      children: [
+                        const Icon(Icons.receipt_long,
+                            color: Color(0xFFC62828), size: 24),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Receipt • ${liveOrder.id}',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF111827),
+                            ),
+                          ),
                         ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (canEditOpen)
+                        TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _editItemsMode = !_editItemsMode),
+                          icon: Icon(
+                            _editItemsMode ? Icons.receipt : Icons.edit_note,
+                            size: 18,
+                            color: const Color(0xFFC62828),
+                          ),
+                          label: Text(
+                            _editItemsMode ? 'View Slip' : 'Edit Items',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFC62828),
+                            ),
+                          ),
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.close,
+                            color: Color(0xFF111827), size: 24),
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(context),
                       ),
                     ],
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close,
-                        color: Color(0xFF111827), size: 26),
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
@@ -73,7 +112,75 @@ class ReceiptPreviewDialog extends StatelessWidget {
                     border: Border.all(color: const Color(0xFFCBD5E1)),
                   ),
                   child: SingleChildScrollView(
-                    child: ThermalReceiptPaper(order: order, profile: profile),
+                    child: _editItemsMode && canEditOpen
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.all(6),
+                                child: Text(
+                                  'Remove item from running table bill (restores stock):',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF111827),
+                                  ),
+                                ),
+                              ),
+                              ...List.generate(liveOrder.items.length, (idx) {
+                                final item = liveOrder.items[idx];
+                                final name = item['name']?.toString() ?? 'Item';
+                                final qty =
+                                    (item['quantity'] as num?)?.toInt() ?? 1;
+                                final price =
+                                    (item['price'] as num?)?.toDouble() ?? 0.0;
+                                return Card(
+                                  color: Colors.white,
+                                  child: ListTile(
+                                    dense: true,
+                                    title: Text(
+                                      '${qty}x $name',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      '₹${(price * qty).toStringAsFixed(2)}',
+                                    ),
+                                    trailing: IconButton(
+                                      tooltip: 'Remove item & restore stock',
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                        color: Color(0xFFC62828),
+                                      ),
+                                      onPressed: () async {
+                                        final wasLast =
+                                            liveOrder.items.length == 1;
+                                        await store.removeOpenBillItem(
+                                            liveOrder.id, idx);
+                                        if (wasLast && context.mounted) {
+                                          Navigator.pop(context);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                );
+                              }),
+                              Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Text(
+                                  'Updated Total: ₹${liveOrder.total.toStringAsFixed(2)}',
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFC62828),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : ThermalReceiptPaper(order: liveOrder, profile: profile),
                   ),
                 ),
               ),
@@ -91,7 +198,7 @@ class ReceiptPreviewDialog extends StatelessWidget {
                           vertical: 12, horizontal: 14),
                     ),
                     onPressed: () => PdfExportService.sendReceiptWhatsApp(
-                      order,
+                      liveOrder,
                       profile: profile,
                     ),
                     icon: const Icon(Icons.chat, size: 19),
@@ -108,7 +215,7 @@ class ReceiptPreviewDialog extends StatelessWidget {
                           vertical: 12, horizontal: 14),
                     ),
                     onPressed: () => PdfExportService.printReceipt(
-                      order,
+                      liveOrder,
                       profile: profile,
                     ),
                     icon: const Icon(Icons.print, size: 19),
@@ -126,14 +233,14 @@ class ReceiptPreviewDialog extends StatelessWidget {
                       ),
                       onPressed: () async {
                         await PdfExportService.downloadReceiptPdf(
-                          order,
+                          liveOrder,
                           profile: profile,
                         );
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content:
-                                  Text('Saved PDF Receipt for ${order.id}!'),
+                                  Text('Saved PDF Receipt for ${liveOrder.id}!'),
                               backgroundColor: Colors.green[700],
                             ),
                           );

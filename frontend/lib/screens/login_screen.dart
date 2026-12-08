@@ -15,6 +15,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _useEmailMode = false;
+  AppUser? _selectedStaff;
   String? _error;
 
   @override
@@ -28,7 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submitPin(String pin) async {
     final ok = await context.read<POSStore>().loginWithPin(pin);
     if (!ok && mounted) {
-      setState(() => _error = 'Wrong PIN. Try 1111, 2222, 3333, or 4444.');
+      setState(() => _error = 'Wrong PIN. Enter your assigned 4-digit PIN.');
     }
   }
 
@@ -239,6 +240,29 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 14),
         if (!_useEmailMode) ...[
+          if (_selectedStaff != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFB45309)),
+                ),
+                child: Text(
+                  'Signing in: ${_selectedStaff!.name} (${_selectedStaff!.role.label})',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+            ),
           TextField(
             controller: _pinController,
             obscureText: true,
@@ -423,7 +447,7 @@ class _LoginScreenState extends State<LoginScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         const Text(
-          'One-Tap Quick Sign In',
+          'Select Staff Member',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
@@ -432,33 +456,57 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Tap your name below to sign in right away:',
+          'Tap your name, then enter your 4-digit PIN:',
           style: TextStyle(fontSize: 14, color: Color(0xFF374151)),
         ),
         const SizedBox(height: 14),
         ...store.staffAccounts.map(
-          (staff) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFFC107),
-                foregroundColor: const Color(0xFF111827),
-                elevation: 1,
-                minimumSize: const Size(double.infinity, 44),
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
-              icon: const Icon(Icons.person, size: 20),
-              label: Text(
-                '${staff.role.label} • ${staff.name} (PIN ${staff.pin})',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
+          (staff) {
+            final isSel = _selectedStaff?.id == staff.id;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isSel
+                      ? const Color(0xFFFFC107)
+                      : const Color(0xFFF8FAFC),
+                  foregroundColor: const Color(0xFF111827),
+                  side: BorderSide(
+                    color: isSel
+                        ? const Color(0xFFB45309)
+                        : const Color(0xFFCBD5E1),
+                    width: isSel ? 2 : 1.5,
+                  ),
+                  elevation: isSel ? 2 : 0,
+                  minimumSize: const Size(double.infinity, 44),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
+                icon: Icon(
+                  Icons.person,
+                  size: 20,
+                  color: isSel
+                      ? const Color(0xFF111827)
+                      : const Color(0xFFC62828),
+                ),
+                label: Text(
+                  '${staff.role.label} • ${staff.name}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                onPressed: () {
+                  setState(() {
+                    _useEmailMode = false;
+                    _selectedStaff = staff;
+                    _pinController.clear();
+                    _error = null;
+                  });
+                },
               ),
-              onPressed: () => _submitPin(staff.pin),
-            ),
-          ),
+            );
+          },
         ),
       ],
     );

@@ -104,12 +104,13 @@ class _SalesAnalyticsTabState extends State<_SalesAnalyticsTab> {
         settled.isNotEmpty ? grossRev / settled.length : 0.0;
     final double openVal = openTabs.fold(0.0, (s, o) => s + o.total);
 
-    final double barSales = settled
-        .where((o) => o.section == 'bar')
-        .fold(0.0, (s, o) => s + o.total);
-    final double restSales = settled
-        .where((o) => o.section == 'restaurant')
-        .fold(0.0, (s, o) => s + o.total);
+    double barSales = 0.0;
+    double restSales = 0.0;
+    for (final o in settled) {
+      final split = store.computeSectionRevenue(o);
+      barSales += split.barTotal;
+      restSales += split.kitchenTotal;
+    }
 
     final Map<String, double> paymentBreakdown = {};
     final Map<String, double> staffBreakdown = {};

@@ -544,10 +544,10 @@ class MainLayout extends StatelessWidget {
             const SizedBox(width: 10),
             Flexible(
               child: Text(
-                isMobile ? 'Varkala Park POS' : store.storeProfile.hotelName,
+                isMobile ? 'Varkala Park' : store.storeProfile.hotelName,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: isCompact ? 16 : 19,
+                  fontSize: isMobile ? 15 : (isCompact ? 16 : 19),
                   fontWeight: FontWeight.w800,
                   color: const Color(0xFF111827),
                 ),
@@ -700,20 +700,33 @@ class MainLayout extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(width: 4),
+          isMobile
+              ? IconButton(
+                  tooltip: 'Sign Out',
+                  style: IconButton.styleFrom(
+                    foregroundColor: const Color(0xFFB91C1C),
+                    side: const BorderSide(color: Color(0xFFC62828), width: 1.5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.logout, size: 18),
+                  onPressed: () => store.logout(),
+                )
+              : OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    foregroundColor: const Color(0xFFB91C1C),
+                    side: const BorderSide(color: Color(0xFFC62828), width: 1.5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  icon: const Icon(Icons.logout, size: 17),
+                  label: const Text('Sign Out', style: TextStyle(fontSize: 13)),
+                  onPressed: () => store.logout(),
+                ),
           const SizedBox(width: 6),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              foregroundColor: const Color(0xFFB91C1C),
-              side: const BorderSide(color: Color(0xFFC62828), width: 1.5),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            ),
-            icon: const Icon(Icons.logout, size: 17),
-            label: Text(isMobile ? '' : 'Sign Out',
-                style: const TextStyle(fontSize: 13)),
-            onPressed: () => store.logout(),
-          ),
-          const SizedBox(width: 8),
         ],
       ),
       body: isMobile
