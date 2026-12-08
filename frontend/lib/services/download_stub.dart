@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
-void downloadBytes(Uint8List bytes, String filename) {
+void downloadBytes(Uint8List bytes, String filename,
+    {String mimeType = 'application/pdf'}) {
   // Stub for non-web platforms (handled by printing / file system)
 }
 

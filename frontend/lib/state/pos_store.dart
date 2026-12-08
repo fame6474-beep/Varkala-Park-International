@@ -4,11 +4,13 @@ import 'package:uuid/uuid.dart';
 import '../models/models.dart';
 import '../services/ai_inventory_service.dart';
 import '../services/firebase_service.dart';
+import '../services/history_api_service.dart';
 import '../services/offline_sync_service.dart';
 
 class POSStore extends ChangeNotifier {
   final FirebaseService firebase = FirebaseService();
   final OfflineSyncService offlineSync = OfflineSyncService();
+  final HistoryApiService historyApi = HistoryApiService();
   final _uuid = const Uuid();
 
   bool isInitialized = false;
@@ -114,6 +116,7 @@ class POSStore extends ChangeNotifier {
 
   StreamSubscription<List<Product>>? _prodSub;
   StreamSubscription<List<KOTTicket>>? _kotSub;
+  StreamSubscription<List<BillOrder>>? _ordersSub;
 
   List<Product> get allProducts => _products;
   List<CartItem> get cart => _cart;
@@ -305,6 +308,9 @@ class POSStore extends ChangeNotifier {
     _notifications = offlineSync.loadNotifications();
     currentUser = offlineSync.loadCurrentUser();
 
+    // Sync full permanent bill & KOT history with host SQLite DB
+    await _syncWithHostHistory();
+
     _customers = offlineSync.loadCustomers();
     if (_customers.isEmpty) {
       _customers = _defaultCustomers();
@@ -353,9 +359,84 @@ class POSStore extends ChangeNotifier {
         }
         notifyListeners();
       });
+      _ordersSub = firebase.ordersStream()?.listen((remoteOrders) {
+        final merged = <String, BillOrder>{
+          for (final o in _orders) o.id: o,
+        };
+        for (final r in remoteOrders) {
+          merged[r.id] = r;
+          offlineSync.saveOrder(r);
+        }
+        _orders = merged.values.toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        notifyListeners();
+      });
     }
 
     isInitialized = true;
+    notifyListeners();
+  }
+
+  Future<void> _syncWithHostHistory() async {
+    final serverOrders = await historyApi.fetchOrders();
+    if (serverOrders != null) {
+      final serverIds = serverOrders.map((e) => e.id).toSet();
+      final merged = <String, BillOrder>{
+        for (final o in serverOrders) o.id: o,
+      };
+      final toUpload = <BillOrder>[];
+      for (final local in _orders) {
+        final remote = merged[local.id];
+        if (remote == null) {
+          merged[local.id] = local;
+          toUpload.add(local);
+        } else if ((!local.isOpen && remote.isOpen) ||
+            local.items.length > remote.items.length) {
+          merged[local.id] = local;
+          toUpload.add(local);
+        }
+      }
+      _orders = merged.values.toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      for (final o in _orders) {
+        await offlineSync.saveOrder(o);
+      }
+      if (toUpload.isNotEmpty) {
+        await historyApi.upsertOrdersBulk(toUpload);
+      } else if (serverIds.length != _orders.length) {
+        await historyApi.upsertOrdersBulk(_orders);
+      }
+    } else if (_orders.isNotEmpty) {
+      await historyApi.upsertOrdersBulk(_orders);
+    }
+
+    final serverKots = await historyApi.fetchKOTs();
+    if (serverKots != null) {
+      final mergedKots = <String, KOTTicket>{
+        for (final k in serverKots) k.id: k,
+      };
+      final kotsToUpload = <KOTTicket>[];
+      for (final local in _kots) {
+        if (!mergedKots.containsKey(local.id)) {
+          mergedKots[local.id] = local;
+          kotsToUpload.add(local);
+        }
+      }
+      _kots = mergedKots.values.toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      for (final k in _kots) {
+        await offlineSync.saveKOT(k);
+      }
+      if (kotsToUpload.isNotEmpty) {
+        await historyApi.upsertKOTsBulk(kotsToUpload);
+      }
+    } else if (_kots.isNotEmpty) {
+      await historyApi.upsertKOTsBulk(_kots);
+    }
+  }
+
+  Future<void> refreshBillHistory() async {
+    await _syncWithHostHistory();
     notifyListeners();
   }
 
@@ -363,6 +444,7 @@ class POSStore extends ChangeNotifier {
   void dispose() {
     _prodSub?.cancel();
     _kotSub?.cancel();
+    _ordersSub?.cancel();
     super.dispose();
   }
 
@@ -721,6 +803,7 @@ class POSStore extends ChangeNotifier {
     _products = updatedProductsList;
     await offlineSync.saveProducts(_products);
     await offlineSync.saveOrder(order);
+    await historyApi.upsertOrder(order);
 
     final existingIdx = _orders.indexWhere((o) => o.id == order.id);
     if (existingIdx >= 0) {
@@ -731,6 +814,7 @@ class POSStore extends ChangeNotifier {
 
     for (final k in generatedKots) {
       await offlineSync.saveKOT(k);
+      await historyApi.upsertKOT(k);
       _kots.insert(0, k);
     }
 
@@ -808,6 +892,7 @@ class POSStore extends ChangeNotifier {
 
     _orders[idx] = settled;
     await offlineSync.saveOrder(settled);
+    await historyApi.upsertOrder(settled);
     if (settled.guestPhone.isNotEmpty) {
       final gIdx = _customers.indexWhere((c) => c.phone == settled.guestPhone);
       if (gIdx >= 0) {
@@ -866,8 +951,10 @@ class POSStore extends ChangeNotifier {
       );
       _orders[toIdx] = merged;
       await offlineSync.saveOrder(merged);
+      await historyApi.upsertOrder(merged);
       _orders.removeAt(fromIdx);
       await offlineSync.deleteOrder(fromOrder.id);
+      await historyApi.deleteOrder(fromOrder.id);
     } else {
       final moved = BillOrder(
         id: fromOrder.id,
@@ -891,6 +978,7 @@ class POSStore extends ChangeNotifier {
       );
       _orders[fromIdx] = moved;
       await offlineSync.saveOrder(moved);
+      await historyApi.upsertOrder(moved);
     }
 
     for (var i = 0; i < _kots.length; i++) {
@@ -906,6 +994,7 @@ class POSStore extends ChangeNotifier {
           createdAt: k.createdAt,
         );
         await offlineSync.saveKOT(_kots[i]);
+        await historyApi.upsertKOT(_kots[i]);
       }
     }
 
@@ -916,12 +1005,17 @@ class POSStore extends ChangeNotifier {
   Future<void> deleteBill(String orderId) async {
     _orders.removeWhere((o) => o.id == orderId);
     await offlineSync.deleteOrder(orderId);
+    await historyApi.deleteOrder(orderId);
+    if (firebase.isConnected) {
+      await firebase.deleteOrder(orderId);
+    }
     notifyListeners();
   }
 
   Future<void> deleteKOT(String kotId) async {
     _kots.removeWhere((k) => k.id == kotId);
     await offlineSync.deleteKOT(kotId);
+    await historyApi.deleteKOT(kotId);
     notifyListeners();
   }
 
@@ -943,6 +1037,7 @@ class POSStore extends ChangeNotifier {
 
     _kots[idx].status = next;
     await offlineSync.saveKOT(_kots[idx]);
+    await historyApi.upsertKOT(_kots[idx]);
 
     if (next == KOTStatus.ready) {
       addNotification(

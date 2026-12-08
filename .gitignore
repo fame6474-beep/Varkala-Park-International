@@ -4,6 +4,10 @@ deviyee_hotel_restaurant/
 # Secrets & runtime state
 .env
 .env.*
+backend/data/
+*.db
+*.db-wal
+*.db-shm
 
 # Dependencies & caches
 node_modules/

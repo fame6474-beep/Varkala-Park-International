@@ -1,7 +1,10 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
+import '../services/download_helper.dart';
 import '../services/pdf_export_service.dart';
 import '../state/pos_store.dart';
 import '../widgets/receipt_dialog.dart';
@@ -17,14 +20,96 @@ class _BillingScreenState extends State<BillingScreen> {
   String _sectionFilter = 'All'; // 'All' | 'bar' | 'restaurant'
   String _paymentFilter =
       'All'; // 'All' | 'Open Tabs' | 'UPI' | 'Cash' | 'Card' | 'Split'
+  String _dateRangeFilter = 'All History'; // 'All History' | 'Today' | '7 Days' | 'Month' | 'Custom'
+  DateTime? _customDate;
   String _searchQuery = '';
   String? _selectedOrderId;
+  bool _refreshing = false;
+
+  bool _matchesDate(DateTime dt) {
+    final now = DateTime.now();
+    if (_dateRangeFilter == 'Today') {
+      return dt.year == now.year && dt.month == now.month && dt.day == now.day;
+    }
+    if (_dateRangeFilter == '7 Days') {
+      final start = DateTime(now.year, now.month, now.day)
+          .subtract(const Duration(days: 6));
+      return !dt.isBefore(start);
+    }
+    if (_dateRangeFilter == 'Month') {
+      return dt.year == now.year && dt.month == now.month;
+    }
+    if (_dateRangeFilter == 'Custom' && _customDate != null) {
+      return dt.year == _customDate!.year &&
+          dt.month == _customDate!.month &&
+          dt.day == _customDate!.day;
+    }
+    return true;
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _customDate ?? DateTime.now(),
+      firstDate: DateTime(2024),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+    );
+    if (picked != null) {
+      setState(() {
+        _customDate = picked;
+        _dateRangeFilter = 'Custom';
+      });
+    }
+  }
+
+  void _exportHistoryCsv(List<BillOrder> orders) {
+    final buf = StringBuffer();
+    buf.writeln(
+        'Bill No,Date & Time,Section,Table/Room,Status,Payment Mode,Guest,Phone,Staff,Items Summary,Subtotal,Discount,CGST,SGST,Service Charge,Grand Total');
+    String esc(String s) => '"${s.replaceAll('"', '""')}"';
+
+    for (final o in orders) {
+      final itemSummary = o.items
+          .map((i) => '${i['quantity'] ?? 1}x ${i['name'] ?? ''}')
+          .join('; ');
+      buf.writeln([
+        esc(o.id),
+        esc(DateFormat('yyyy-MM-dd HH:mm').format(o.createdAt)),
+        esc(o.section == 'bar' ? 'Bar' : 'Restaurant'),
+        esc(o.tableNumber),
+        esc(o.isOpen ? 'Open Table' : 'Paid'),
+        esc(o.paymentMethod),
+        esc(o.guestName),
+        esc(o.guestPhone),
+        esc(o.cashierName),
+        esc(itemSummary),
+        o.subtotal.toStringAsFixed(2),
+        o.discount.toStringAsFixed(2),
+        o.cgst.toStringAsFixed(2),
+        o.sgst.toStringAsFixed(2),
+        o.serviceCharge.toStringAsFixed(2),
+        o.total.toStringAsFixed(2),
+      ].join(','));
+    }
+
+    final bytes = Uint8List.fromList(utf8.encode(buf.toString()));
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    downloadBytes(bytes, 'Varkala_Park_Bills_History_$stamp.csv',
+        mimeType: 'text/csv');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Exported ${orders.length} bill(s) to CSV!'),
+        backgroundColor: Colors.green[700],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<POSStore>();
 
     final filteredOrders = store.orders.where((o) {
+      if (!_matchesDate(o.createdAt)) return false;
       if (_sectionFilter != 'All' && o.section != _sectionFilter) return false;
       if (_paymentFilter != 'All') {
         if (_paymentFilter == 'Open Tabs') {
@@ -41,7 +126,16 @@ class _BillingScreenState extends State<BillingScreen> {
         final matchesTable = o.tableNumber.toLowerCase().contains(q);
         final matchesCashier = o.cashierName.toLowerCase().contains(q);
         final matchesGuest = o.guestName.toLowerCase().contains(q);
-        if (!matchesId && !matchesTable && !matchesCashier && !matchesGuest) {
+        final matchesPhone = o.guestPhone.toLowerCase().contains(q);
+        final matchesItem = o.items.any(
+          (i) => (i['name']?.toString().toLowerCase() ?? '').contains(q),
+        );
+        if (!matchesId &&
+            !matchesTable &&
+            !matchesCashier &&
+            !matchesGuest &&
+            !matchesPhone &&
+            !matchesItem) {
           return false;
         }
       }
@@ -56,8 +150,8 @@ class _BillingScreenState extends State<BillingScreen> {
       );
     }
 
-    final totalBilled = store.orders.fold(0.0, (sum, o) => sum + o.total);
-    final upiCardTotal = store.orders
+    final totalBilled = filteredOrders.fold(0.0, (sum, o) => sum + o.total);
+    final upiCardTotal = filteredOrders
         .where((o) =>
             o.paymentMethod.contains('UPI') || o.paymentMethod.contains('Card'))
         .fold(0.0, (sum, o) => sum + o.total);
@@ -73,14 +167,14 @@ class _BillingScreenState extends State<BillingScreen> {
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 16,
+            spacing: 12,
             runSpacing: 12,
             children: [
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Bills & Receipts',
+                    'Bills & Receipt History',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
@@ -89,34 +183,63 @@ class _BillingScreenState extends State<BillingScreen> {
                   ),
                   SizedBox(height: 4),
                   Text(
-                    'Tap any bill on the left to check it, collect payment, WhatsApp, or print.',
+                    'Every past bill and receipt is permanently saved. Search by Bill No, Table, Guest, or Item.',
                     style: TextStyle(color: Color(0xFF374151), fontSize: 15),
                   ),
                 ],
               ),
-              SizedBox(
-                width: 310,
-                child: TextField(
-                  onChanged: (v) => setState(() => _searchQuery = v),
-                  style:
-                      const TextStyle(fontSize: 16, color: Color(0xFF111827)),
-                  decoration: const InputDecoration(
-                    hintText: 'Search Bill No, Table, or Guest...',
-                    prefixIcon: Icon(Icons.search, size: 22),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 290,
+                    child: TextField(
+                      onChanged: (v) => setState(() => _searchQuery = v),
+                      style: const TextStyle(
+                          fontSize: 16, color: Color(0xFF111827)),
+                      decoration: const InputDecoration(
+                        hintText: 'Search Bill, Table, Item, Guest...',
+                        prefixIcon: Icon(Icons.search, size: 22),
+                      ),
+                    ),
                   ),
-                ),
+                  OutlinedButton.icon(
+                    onPressed: _refreshing
+                        ? null
+                        : () async {
+                            setState(() => _refreshing = true);
+                            await store.refreshBillHistory();
+                            if (mounted) setState(() => _refreshing = false);
+                          },
+                    icon: const Icon(Icons.refresh, size: 20),
+                    label: Text(_refreshing ? 'Loading...' : 'Refresh'),
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFFC107),
+                      foregroundColor: const Color(0xFF111827),
+                    ),
+                    onPressed: filteredOrders.isEmpty
+                        ? null
+                        : () => _exportHistoryCsv(filteredOrders),
+                    icon: const Icon(Icons.table_view, size: 20),
+                    label: const Text('Export CSV'),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
               _kpiCard(
-                'Total Bills',
-                '${store.orders.length}',
+                'Bills Shown',
+                '${filteredOrders.length} of ${store.orders.length}',
                 Icons.receipt_long,
                 const Color(0xFFB45309),
                 const Color(0xFFFEF3C7),
@@ -144,7 +267,68 @@ class _BillingScreenState extends State<BillingScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+
+          // Date Range Filter Strip
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'Period:',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF111827),
+                ),
+              ),
+              ...['All History', 'Today', '7 Days', 'Month'].map((range) {
+                final sel = _dateRangeFilter == range;
+                return ChoiceChip(
+                  label: Text(range),
+                  selected: sel,
+                  showCheckmark: false,
+                  backgroundColor: Colors.white,
+                  selectedColor: const Color(0xFFC62828),
+                  side: BorderSide(
+                    color: sel
+                        ? const Color(0xFFC62828)
+                        : const Color(0xFF94A3B8),
+                    width: 1.5,
+                  ),
+                  labelStyle: TextStyle(
+                    color: sel ? Colors.white : const Color(0xFF111827),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                  onSelected: (_) => setState(() => _dateRangeFilter = range),
+                );
+              }),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  backgroundColor: _dateRangeFilter == 'Custom'
+                      ? const Color(0xFFFEF3C7)
+                      : Colors.white,
+                  side: BorderSide(
+                    color: _dateRangeFilter == 'Custom'
+                        ? const Color(0xFFB45309)
+                        : const Color(0xFF94A3B8),
+                    width: 1.5,
+                  ),
+                ),
+                onPressed: _pickDate,
+                icon: const Icon(Icons.calendar_today, size: 17),
+                label: Text(
+                  _dateRangeFilter == 'Custom' && _customDate != null
+                      ? DateFormat('dd MMM yyyy').format(_customDate!)
+                      : 'Pick Date',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
 
           Wrap(
             spacing: 14,
@@ -203,7 +387,7 @@ class _BillingScreenState extends State<BillingScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           Expanded(
             child: filteredOrders.isEmpty
@@ -211,7 +395,7 @@ class _BillingScreenState extends State<BillingScreen> {
                     child: Text(
                       store.orders.isEmpty
                           ? 'No bills yet. Create an order in Bar Drinks or Food Menu.'
-                          : 'No bills match your search or filter.',
+                          : 'No bills match your selected date, search, or filter.',
                       style: const TextStyle(
                         color: Color(0xFF374151),
                         fontSize: 17,
@@ -272,7 +456,7 @@ class _BillingScreenState extends State<BillingScreen> {
   Widget _kpiCard(
       String title, String value, IconData icon, Color accent, Color bg) {
     return Container(
-      width: 225,
+      width: 230,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -340,7 +524,7 @@ class _BillCard extends StatelessWidget {
         isBar ? const Color(0xFFB45309) : const Color(0xFFC62828);
     final badgeBg =
         isBar ? const Color(0xFFFEF3C7) : const Color(0xFFFEE2E2);
-    final dateStr = DateFormat('dd MMM, hh:mm a').format(order.createdAt);
+    final dateStr = DateFormat('dd MMM yyyy, hh:mm a').format(order.createdAt);
     final itemCount = order.items.fold<int>(
         0, (sum, i) => sum + ((i['quantity'] as num?)?.toInt() ?? 1));
 
@@ -479,6 +663,36 @@ class _ReceiptInspectorPane extends StatelessWidget {
 
   const _ReceiptInspectorPane({required this.order});
 
+  void _confirmDelete(BuildContext context, POSStore store) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete Bill ${order.id}?'),
+        content: Text(
+          'Are you sure you want to permanently remove bill ${order.id} (₹${order.total.toStringAsFixed(2)}) from history?',
+          style: const TextStyle(fontSize: 16),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Keep Bill'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFC62828),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              store.deleteBill(order.id);
+            },
+            child: const Text('Yes, Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openSettleDialog(BuildContext context, POSStore store) {
     String mode = 'UPI';
     showDialog(
@@ -586,7 +800,7 @@ class _ReceiptInspectorPane extends StatelessWidget {
                       tooltip: 'Delete Bill',
                       icon: const Icon(Icons.delete_outline,
                           color: Color(0xFFC62828), size: 24),
-                      onPressed: () => store.deleteBill(order.id),
+                      onPressed: () => _confirmDelete(context, store),
                     ),
                 ],
               ),

@@ -83,6 +83,22 @@ class FirebaseService {
     });
   }
 
+  Stream<List<BillOrder>>? ordersStream() {
+    if (_db == null) return null;
+    return _db!
+        .collection('orders')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map((d) => BillOrder.fromMap(d.data())).toList();
+    });
+  }
+
+  Future<void> deleteOrder(String orderId) async {
+    if (_db == null) return;
+    await _db!.collection('orders').doc(orderId).delete();
+  }
+
   Future<void> seedProductsIfEmpty(List<Product> defaults) async {
     if (_db == null) return;
     final snap = await _db!.collection('products').limit(1).get();
